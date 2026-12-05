@@ -1,6 +1,6 @@
-"""Samples and genotypes (sprint 4, ticket 17): which per-sample VCFs a call goes to, and its GT and CN there.
+"""Samples and genotypes: which per-sample VCFs a call goes to, and its GT and CN there.
 
-Agreed in ticket 10 (docs/vcf-representation.md, "File layout and evidence type"):
+The rules (docs/vcf-representation.md, "File layout and evidence type"):
 
 - a call with samples is written in each of its samples' VCFs;
 - a call with no sample but a sampleset goes to the sampleset's pseudo-sample VCF, named after the sampleset's
@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from typing import Dict, Iterable, List, Optional
 
 from dgva_extraction.genotype import GenotypeError, PloidyMap, genotype
-from dgva_extraction.record import VariantRecord
+from dgva_extraction.variant_record import VariantRecord
 
 SAMPLE = 'sample'
 SAMPLESET = 'sampleset'

@@ -1,4 +1,4 @@
-"""The VCF key table and the symbolic alleles (ticket 10), loaded from dgva_extraction/etc."""
+"""The VCF key table and the symbolic alleles, loaded from dgva_extraction/etc."""
 import math
 import re
 from dataclasses import dataclass
@@ -7,7 +7,7 @@ from typing import Dict, List, Optional, Tuple
 
 import yaml
 
-from dgva_extraction.record import is_so_id, normalise_so_term
+from dgva_extraction.variant_record import is_so_id, normalise_so_term
 
 VALID_TYPES = {'Integer', 'Float', 'Flag', 'Character', 'String'}
 # Characters with a special meaning in INFO and FORMAT values (VCF 4.4, section 1.2: percent encoding). ':' is a
@@ -135,7 +135,7 @@ class SymbolicAllele:
     description: str
     order: int
     svclaim: Optional[str] = None
-    # VC value for a type whose SO ID in the database is missing or not an SO accession (ticket 10, point 6).
+    # VC value for a type whose SO ID in the database is missing or not an SO accession.
     so_id: Optional[str] = None
 
     def __post_init__(self):
