@@ -1,9 +1,10 @@
-"""Database reader: streams the variant records of one study on one submitted assembly.
+"""Database reader: streams the variant records of one study on one assembly, from its submitted placements (the
+submitted VCFs) or from DGVa's remapped ones (the remappings files, decision D3).
 
 The rules are in docs/vcf-representation.md and reference/dgva-oracle-schema.md; what isn't converted is in
 docs/edge-cases.md. In short:
-- only submitted placements become records; a submitted method with a remap score, or an unknown method, fails the
-  study (plan step 1.4);
+- only the placements of the class read become records: a submitted method with a remap score, or an unknown method,
+  fails the study (plan step 1.4);
 - a type with no SO term, a region with no assertion method or an unknown assembly fails the study (W2);
 - a placement with no start, no chromosome or no end is not written and goes on the side list (W3);
 - a call with no region is written with no PARENT_REGION_ACCESSION (W1);
@@ -16,7 +17,7 @@ import heapq
 import itertools
 from collections import Counter
 from dataclasses import dataclass, field
-from typing import Dict, Iterable, Iterator, List, Optional
+from typing import Dict, Iterable, Iterator, List, Optional, Tuple
 
 from dgva_extraction.study_edge_cases import (SIGNED_CI_STUDIES, has_signed_confidence_intervals, placement_identity,
                                         reference_repeat_exclusion, repeats)
@@ -39,12 +40,16 @@ PLACEMENT_COLUMNS = (
     'sample_name', 'sampleset_links', 'sampleset_name', 'zygosity', 'zygosity_max', 'copy_number', 'copy_number_max',
     'submitted_type', 'hgvs_name', 'placement_rank', 'cytoband', 'alt_status', 'placement_mutation_order',
     'call_sequence', 'call_repeat_count', 'region_repeat_counts', 'region_repeat_motif',
-    'region_reference_repeat_count', 'region_reference_repeat_count_max',
+    'region_reference_repeat_count', 'region_reference_repeat_count_max', 'remap_score', 'remap_alignment_pass',
+    'remapped_to_different_chromosome', 'remap_best_within_cluster',
     'submitter_variant_id', 'variant_description', 'variant_description_max', 'clinical_significance',
     'variant_origin', 'phenotype_description', 'submitted_length', 'submitted_length_max', 'log2_ratio',
     'log2_ratio_max', 'support_count', 'support_count_max', 'low_quality',
 )
 SOMATIC_ORIGIN = 'somatic'
+SUBMITTED = 'submitted'
+REMAPPED = 'remapped'
+PLACEMENT_CLASSES = (SUBMITTED, REMAPPED)
 
 
 @dataclass(frozen=True)
@@ -109,10 +114,18 @@ def _first_given(*values):
 
 @dataclass
 class StudyReader:
-    """Reads one study on one submitted assembly. Iterate records(); then read side_list and counts."""
+    """Reads one study on one assembly. Iterate records(); then read side_list and counts.
+
+    placement_class is submitted (the submitted VCFs) or remapped (the remappings files). placements_left_out maps
+    placement IDs that are read but not written to their side-list reason and detail (a remapped placement stored a
+    second time under the assembly's RefSeq accession). lookups, when given, are the study's lookups already read for
+    another assembly.
+    """
     database: object
     study: str
     assembly: str
+    placement_class: str = SUBMITTED
+    placements_left_out: Dict[int, Tuple[str, str]] = field(default_factory=dict)
     alleles: SymbolicAlleles = field(default_factory=SymbolicAlleles.load)
     signed_ci_studies: frozenset = SIGNED_CI_STUDIES
     side_list: List[SideListEntry] = field(default_factory=list)
@@ -120,9 +133,13 @@ class StudyReader:
     plans: Dict[int, PlacementPlan] = field(default_factory=dict)
     lookups: Optional[StudyLookups] = None
 
+    def __post_init__(self):
+        if self.placement_class not in PLACEMENT_CLASSES:
+            raise ValueError(f'Unknown placement class {self.placement_class!r}')
+
     @property
     def binds(self):
-        return {'study': self.study, 'assembly': self.assembly}
+        return {'study': self.study, 'assembly': self.assembly, 'placement_class': self.placement_class}
 
     @property
     def descriptions(self):
@@ -139,11 +156,14 @@ class StudyReader:
     def records(self) -> Iterator[VariantRecord]:
         """Records in database order (chromosome name, start, accession), translocation regions merged in.
 
-        The per-study lookups (experiment descriptions, samples...) are read first: they are set when this returns.
+        The per-study lookups (experiment descriptions, samples...) are read first, unless given: they are set when
+        this returns.
         """
-        self.lookups = StudyLookups.read(self.database, self.study, self.assembly, self.counts)
-        self.plans = plan_multi_placements(self.database.stream('multi_placement_variants', self.binds),
-                                           self.alleles, self.counts)
+        if self.lookups is None:
+            self.lookups = StudyLookups.read(self.database, self.study, self.assembly, self.counts)
+        multi_placements = (row for row in self.database.stream('multi_placement_variants', self.binds)
+                            if row['placement_id'] not in self.placements_left_out)
+        self.plans = plan_multi_placements(multi_placements, self.alleles, self.counts)
         placements = self._placement_records(self.database.stream('study_records', self.binds))
         translocations = self._translocation_records(self.database.stream('translocation_regions', self.binds))
         return heapq.merge(placements, translocations, key=lambda record: (record.chromosome, record.start,
@@ -161,6 +181,10 @@ class StudyReader:
             self.counts['rows'] += len(group)
             self.counts['placements'] += 1
             row = self._single_placement_row(placement_id, group)
+            if placement_id in self.placements_left_out:
+                reason, detail = self.placements_left_out[placement_id]
+                self._side(row['accession'], row['region_or_call'], reason, placement_id, detail)
+                continue
             record = self._placement_record(placement_id, row, group)
             if record is None:
                 continue
@@ -222,10 +246,10 @@ class StudyReader:
             repeat_unit=found.unit, allele_repeat_counts=found.counts, **call_fields)
 
     def _check_placement(self, placement_id, row):
-        """A submitted placement (plan step 1.4) whose type, region and assembly are known (W2)."""
+        """A placement of the class read (plan step 1.4) whose type, region and assembly are known (W2)."""
         accession = row['accession']
         cls = placement_class(row['placement_method'], row['has_remap_score'])
-        if cls != 'submitted':
+        if cls != self.placement_class:
             raise ExtractionError(f'{accession}: placement {placement_id} has method {row["placement_method"]!r} '
                                   f'and remap score flag {row["has_remap_score"]}: class {cls}, decided case by case')
         if not row['assembly_known']:
@@ -249,17 +273,19 @@ class StudyReader:
         start = _first_given(row['start_pos'], row['outer_start_pos'], row['inner_start_pos'])
         end = _first_given(row['stop_pos'], row['outer_stop_pos'], row['inner_stop_pos'])
         if start is None:
-            self._side(accession, kind, 'no_start', placement_id, 'W3: submitted placement with no start')
+            self._side(accession, kind, 'no_start', placement_id,
+                       f'W3: {self.placement_class} placement with no start')
             return None
         if row['chromosome'] is None:
             self._side(accession, kind, 'no_chromosome', placement_id,
-                       f'W3: submitted placement starting at {start} with no chromosome or contig name')
+                       f'W3: {self.placement_class} placement starting at {start} with no chromosome or contig '
+                       f'name')
             return None
         if end is None:
             allele = self.alleles.for_term(row['so_term'])
             if allele is None or not allele.end_is_pos:
                 self._side(accession, kind, 'no_end', placement_id,
-                           f'submitted placement starting at {start} with no end')
+                           f'{self.placement_class} placement starting at {start} with no end')
                 return None
             end = start
         return start, end

@@ -2,11 +2,11 @@
 -- decides how they are written: their type, coordinates, placement rank, breakpoint order (From/To) and strand.
 -- The reader reads this before study_records.sql (a few thousand rows at most: 58,284 variants in nstd115) and plans
 -- each variant: a breakend pair, single breakends, one record spanning two breakpoints, or records linked by EVENT.
--- Same placements as study_records.sql: submitted, of non-withdrawn variants, with a start and a chromosome (W3
+-- Same placements as study_records.sql: of the class given by :placement_class, of non-withdrawn variants, with a start and a chromosome (W3
 -- placements are on the side list and don't count). Start and stop are taken as the reader takes them: start, then
 -- outer, then inner.
 -- Driven by the study index, like study_records.sql.
--- Binds: study (a study accession), assembly (an assembly accession).
+-- Binds: study (a study accession), assembly (an assembly accession), placement_class (submitted or remapped).
 WITH placed AS (
     SELECT
         vs.variant_accession AS accession,
@@ -40,10 +40,12 @@ WITH placed AS (
     WHERE vs.study_accession = :study
         AND p.assembly_accession = :assembly
         AND NOT EXISTS (SELECT 1 FROM dgva.variant_withdrawn w WHERE w.variant_accession = vs.variant_accession)
-        AND (m.variant_placement_method IS NULL
-             OR (m.variant_placement_method NOT LIKE 'Remapped%'
-                 AND m.variant_placement_method NOT IN ('Remap failed', 'Submitted without placement on assembly',
-                                                        'Submitted on non-INSDC assembly')))
+        AND CASE
+                WHEN m.variant_placement_method IN ('Remap failed', 'Submitted without placement on assembly',
+                                                    'Submitted on non-INSDC assembly') THEN 'no_position'
+                WHEN m.variant_placement_method LIKE 'Remapped%' THEN 'remapped'
+                ELSE 'submitted'
+            END = :placement_class
 ),
 positioned AS (
     SELECT * FROM placed WHERE chromosome IS NOT NULL AND start_pos IS NOT NULL

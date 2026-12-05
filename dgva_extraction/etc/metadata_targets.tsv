@@ -1,8 +1,9 @@
 # Every database column of the plan's step 1 table (step_1_row: its # there) has exactly one target:
-#   dgva_json:<path> (the DGVa JSON), vcf:<INFO/FORMAT key, ALT or sample column>, remappings: (D3),
+#   dgva_json:<path> (the DGVa JSON), vcf:<INFO/FORMAT key, ALT or sample column>,
+#   remappings:<INFO key or side_list> (the remappings files, D3; docs/remappings.md),
 #   archive: (kept with the study, plan step 6) or none: <why the value needs no target>.
 # eva_copy names the eva-sub-cli field that also gets the value (possibly changed to fit its model).
-# Rows with step_1_row "-" are the other columns the DGVa JSON holds. tests/test_dgva_json.py checks this
+# Rows with step_1_row "-" are the other columns the DGVa JSON or the remappings files hold. tests/test_dgva_json.py checks this
 # file against the DGVa JSON sections, the schema and etc/vcf_keys.yaml.
 step_1_row	source	target	eva_copy
 1	DGVA_ANALYSIS.ANALYSIS_TYPE	dgva_json:experiments[].analyses[].analysisType	analysis experimentType
@@ -124,9 +125,9 @@ step_1_row	source	target	eva_copy
 114	VAR_PLAC_MUTATION_ORDER.MUTATION_ORDER	vcf:MUTATION_ORDER	
 115	VAR_PLAC_PLACEMENT_RANK.PLACEMENT_RANK	vcf:PLACEMENT_RANK	
 116	VAR_PLAC_PLACS_PER_ASSEM.PLACEMENTS_PER_ASSEMBLY	none: shown by EVENT and the record IDs	
-117	VAR_PLAC_REMAP_BEST_CLUST.REMAP_BEST_WITHIN_CLUSTER	remappings: remapped placements only (D3)	
-118	VAR_PLAC_REMAP_DIFF_CHR.REMAP_DIFF_CHR	remappings: remapped placements only (D3)	
-119	VAR_PLAC_REMAP_FAILURE_CODE.REMAP_FAILURE_CODE	remappings: remapped placements only (D3)	
+117	VAR_PLAC_REMAP_BEST_CLUST.REMAP_BEST_WITHIN_CLUSTER	remappings:REMAP_BEST_WITHIN_CLUSTER	
+118	VAR_PLAC_REMAP_DIFF_CHR.REMAP_DIFF_CHR	remappings:REMAPPED_TO_DIFFERENT_CHROMOSOME	
+119	VAR_PLAC_REMAP_FAILURE_CODE.REMAP_FAILURE_CODE	remappings:side_list (Remap failed placements, in the detail)	
 120	VAR_REG_REPEAT_COUNTS.REPEAT_COUNTS	vcf:RUC	
 121	VAR_REG_REPEAT_MOTIF.REPEAT_MOTIF	vcf:RUS	
 load table	ESTD214_CALLS_CN.COPY_NUMBER	vcf:CN	
@@ -175,3 +176,5 @@ load table	ESTD219_CALLS_CN.AF	vcf:AF
 -	VARIANT_STUDY.VARIANT_ACCESSION	dgva_json:variantsNotInVcf[].accession	
 -	VARIANT_WITHDRAWN.STUDY_ACCESSION	dgva_json:variantsNotInVcf[].withdrawnByStudy	
 -	VAR_REG_ASSERT_METHOD.ASSERTION_METHOD	dgva_json:regionAssertionMethods[].assertionMethod	
+-	VARIANT_PLACEMENT_REMAP.REMAP_SCORE	remappings:REMAP_SCORE	
+-	VARIANT_PLACEMENT_ALIGN.ALIGNMENT	remappings:REMAP_ALIGNMENT_PASS	

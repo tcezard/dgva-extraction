@@ -1,9 +1,10 @@
 -- Ticket 13.3: regions with no placement of their own, whose position is on their supporting calls (translocation
 -- regions, nstd83; "Whole variants: measured" in reference/dgva-oracle-schema.md).
--- One row per such region and supporting call placement on the assembly. Only submitted placements of the calls, of
--- non-withdrawn regions and calls. The reader positions the region from these rows.
+-- One row per such region and supporting call placement on the assembly. Only the calls' placements of the class
+-- given by :placement_class (submitted: a submitted method and no remap score; remapped: a method starting with
+-- 'Remapped'), of non-withdrawn regions and calls. The reader positions the region from these rows.
 -- The region's submitter ID and description (ticket 20) repeat on each of its rows.
--- Binds: study (a study accession), assembly (an assembly accession).
+-- Binds: study (a study accession), assembly (an assembly accession), placement_class (submitted or remapped).
 SELECT
     vs.variant_accession AS accession,
     rt.sequence_ontology_term AS so_term,
@@ -44,9 +45,12 @@ WHERE vs.study_accession = :study
     AND NOT EXISTS (SELECT 1 FROM dgva.variant_placement own WHERE own.variant_study_id = vs.variant_study_id)
     AND NOT EXISTS (SELECT 1 FROM dgva.variant_withdrawn w WHERE w.variant_accession = vs.variant_accession)
     AND NOT EXISTS (SELECT 1 FROM dgva.variant_withdrawn w WHERE w.variant_accession = lv.linked_variant_accession)
-    AND rm.variant_placement_id IS NULL
-    AND (m.variant_placement_method IS NULL
-         OR (m.variant_placement_method LIKE 'Submitted%'
-             AND m.variant_placement_method NOT IN ('Submitted without placement on assembly',
-                                                    'Submitted on non-INSDC assembly')))
+    AND CASE
+            WHEN (m.variant_placement_method IS NULL
+                  OR (m.variant_placement_method LIKE 'Submitted%'
+                      AND m.variant_placement_method NOT IN ('Submitted without placement on assembly',
+                                                             'Submitted on non-INSDC assembly')))
+                 AND rm.variant_placement_id IS NULL THEN 'submitted'
+            WHEN m.variant_placement_method LIKE 'Remapped%' THEN 'remapped'
+        END = :placement_class
 ORDER BY vs.variant_accession, chromosome, start_pos, lv.linked_variant_accession, cp.variant_placement_id

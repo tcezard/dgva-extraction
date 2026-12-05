@@ -252,6 +252,8 @@ def test_every_target_exists():
             assert target in value_paths | section_paths, row
         elif kind == 'vcf':
             assert target.split(' (')[0] in vcf_keys | set(VCF_FIELDS), row
+        elif kind == 'remappings':
+            assert target.split(' (')[0] in vcf_keys | {'side_list'}, row
 
 
 def test_every_database_column_of_the_dgva_json_is_in_the_target_table():

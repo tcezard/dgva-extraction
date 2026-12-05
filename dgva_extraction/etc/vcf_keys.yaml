@@ -257,6 +257,49 @@
   status: agreed
   sprint: 4
 
+# The keys below are set on remapped placements only: they are written in the remappings files (decision D3,
+# docs/remappings.md), never in a submitted VCF.
+
+- key: REMAP_SCORE
+  field: INFO
+  number: 1
+  type: Float
+  description: 'Score of the remapping that placed the variant on this assembly (remappings file only)'
+  source: 'VARIANT_PLACEMENT_REMAP.REMAP_SCORE. Remapped placements only'
+  reserved: false
+  status: proposed
+  sprint: 5
+
+- key: REMAP_ALIGNMENT_PASS
+  field: INFO
+  number: 1
+  type: String
+  description: 'NCBI Remapper pass that placed the variant on this assembly: First Pass or Second Pass (remappings file only)'
+  source: 'VARIANT_PLACEMENT_ALIGN.ALIGNMENT. Remapped placements only'
+  reserved: false
+  status: proposed
+  sprint: 5
+
+- key: REMAPPED_TO_DIFFERENT_CHROMOSOME
+  field: INFO
+  number: 0
+  type: Flag
+  description: 'The remapping placed the variant on another chromosome than the submitted placement (remappings file only)'
+  source: 'VAR_PLAC_REMAP_DIFF_CHR.REMAP_DIFF_CHR (gap row 118), always 1. Remapped placements only'
+  reserved: false
+  status: proposed
+  sprint: 5
+
+- key: REMAP_BEST_WITHIN_CLUSTER
+  field: INFO
+  number: 0
+  type: Flag
+  description: 'Best of the remapped placements of a cluster (remappings file only)'
+  source: 'VAR_PLAC_REMAP_BEST_CLUST.REMAP_BEST_WITHIN_CLUSTER (gap row 117), always 1. Remapped placements only'
+  reserved: false
+  status: proposed
+  sprint: 5
+
 - key: VALIDATION_RESULT
   field: INFO
   number: .

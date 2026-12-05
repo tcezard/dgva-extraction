@@ -68,7 +68,7 @@ of `reference/dgva-oracle-schema.md` in the planning repository) with its one ta
 
 - `dgva_json:<path>`, a key of this file (`experiments[].methods[].methodType`);
 - `vcf:<key>`, an INFO or FORMAT key of `etc/vcf_keys.yaml`, or `ALT` or the sample column;
-- `remappings:`, the DGVa remappings file (D3);
+- `remappings:<key>`, an INFO key of the remappings files, or `side_list` (D3, `docs/remappings.md`);
 - `archive:`, kept with the study (the submitted files' content);
 - `none: <why>`, for a column that is empty for submitted data or that follows from another value.
 
@@ -92,6 +92,6 @@ reads the rows, builds the JSON and builds the schema. To change the file:
 ## Not in the file
 
 - Values a VCF holds: they are in the VCFs.
-- Remapped placements: the DGVa remappings file (D3).
+- Remapped placements: the remappings files (D3, `docs/remappings.md`).
 - The submitted files themselves (`STUDY_FILE.FILE_CONTENT`): archived with the study.
 - Values recovered from submitted files (plan step 1, item 7, R7–R12): not read yet (decision D5 open).

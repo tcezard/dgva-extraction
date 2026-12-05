@@ -1,8 +1,12 @@
 -- Ticket 13.2: the records of one study on one assembly.
--- Every placement on the assembly that is not remapped and not in the no-position class, of every non-withdrawn
--- variant of the study. That includes the "conflict" and "other method" placements (none expected): the reader fails
--- the study if one appears, instead of converting it. Placements with no start or no chromosome are returned too; the
--- reader puts them on the side list (W3).
+-- The placements of one class on the assembly, of every non-withdrawn variant of the study. The class is given by
+-- :placement_class, from the placement method (plan step 1.4):
+--   submitted: every placement that is not remapped and not in the no-position class: the submitted VCFs. That
+--              includes the "conflict" and "other method" placements (none expected): the reader fails the study if
+--              one appears, instead of converting it;
+--   remapped:  method starting with 'Remapped': DGVa's remappings file (decision D3).
+-- Placements with no start or no chromosome are returned too; the reader puts them on the side list (W3).
+-- The remap score, alignment pass and remap flags are set on remapped placements only (none on a submitted one).
 -- Types, SO terms, assertion methods and the assembly are left-joined so that a missing one (W2) reaches the reader,
 -- which fails the study, instead of the row silently disappearing as in the legacy exporter.
 -- One row per placement, parent region (LINKED_VARIANT) and validation (VARIANT_CALL_VALIDATION, ticket 16): a
@@ -29,7 +33,7 @@
 -- reader fails the study. Multi-valued and unindexed fields (phenotype links, external and sequence links, AC, AN, the
 -- breakpoint order of a call within its region) are read once per study by their own queries.
 -- Ordered in the database by chromosome name, start, accession and placement, so the writer can stream.
--- Binds: study (a study accession), assembly (an assembly accession).
+-- Binds: study (a study accession), assembly (an assembly accession), placement_class (submitted or remapped).
 SELECT
     p.variant_placement_id AS placement_id,
     vs.variant_accession AS accession,
@@ -95,6 +99,13 @@ SELECT
      WHERE ast.variant_placement_id = p.variant_placement_id) AS alt_status,
     (SELECT mo.mutation_order FROM dgva.var_plac_mutation_order mo
      WHERE mo.variant_placement_id = p.variant_placement_id) AS placement_mutation_order,
+    rm.remap_score,
+    (SELECT al.alignment FROM dgva.variant_placement_align al
+     WHERE al.variant_placement_id = p.variant_placement_id) AS remap_alignment_pass,
+    (SELECT dc.remap_diff_chr FROM dgva.var_plac_remap_diff_chr dc
+     WHERE dc.variant_placement_id = p.variant_placement_id) AS remapped_to_different_chromosome,
+    (SELECT bc.remap_best_within_cluster FROM dgva.var_plac_remap_best_clust bc
+     WHERE bc.variant_placement_id = p.variant_placement_id) AS remap_best_within_cluster,
     (SELECT sq.variant_call_seq FROM dgva.variant_call_sequence sq
      WHERE sq.variant_call_accession = vs.variant_accession) AS call_sequence,
     (SELECT rc.repeat_count FROM dgva.var_call_repeat_count rc
@@ -183,10 +194,12 @@ FROM dgva.variant_study vs
 WHERE vs.study_accession = :study
     AND p.assembly_accession = :assembly
     AND NOT EXISTS (SELECT 1 FROM dgva.variant_withdrawn w WHERE w.variant_accession = vs.variant_accession)
-    AND (m.variant_placement_method IS NULL
-         OR (m.variant_placement_method NOT LIKE 'Remapped%'
-             AND m.variant_placement_method NOT IN ('Remap failed', 'Submitted without placement on assembly',
-                                                    'Submitted on non-INSDC assembly')))
+    AND CASE
+            WHEN m.variant_placement_method IN ('Remap failed', 'Submitted without placement on assembly',
+                                                'Submitted on non-INSDC assembly') THEN 'no_position'
+            WHEN m.variant_placement_method LIKE 'Remapped%' THEN 'remapped'
+            ELSE 'submitted'
+        END = :placement_class
 ORDER BY
     COALESCE(NULLIF(p.chromosome_name, 'NOT_GIVEN'), ctg.contig_id),
     COALESCE(st.start_pos, os.outer_start_pos, i_s.inner_start_pos),
