@@ -1,0 +1,15 @@
+# Submitted files that hold data DGVa did not load and that dgva-extraction does not recover: the DGVa JSON of the
+# study points to them (plan step 1, item 7, proposal R3; decision D5 still open). Paths are relative to the DGVa
+# submission archive (submissions/), which is kept with the cold-storage copy.
+estd214:
+  - path: submissions/VLOAD_230/ALL.esv.vcf.gz
+    content: >-
+      AC, AN and per-population allele frequencies (EAS_AF...); per-sample CN, CNQ and GQ on 110 CNV records
+    reason: >-
+      Derived from the genotypes, and published by the 1000 Genomes project
+estd219:
+  - path: submissions/VLOAD_241/submission_files/ALL.wgs.mergedSV.v5.20130502.svs.genotypes.vcf.gz
+    content: >-
+      AC, AN and per-population allele frequencies (EAS_AF...)
+    reason: >-
+      Derived from the genotypes, and published by the 1000 Genomes project

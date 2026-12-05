@@ -1,0 +1,177 @@
+# Every database column of the plan's step 1 table (step_1_row: its # there) has exactly one target:
+#   dgva_json:<path> (the DGVa JSON), vcf:<INFO/FORMAT key, ALT or sample column>, remappings: (D3),
+#   archive: (kept with the study, plan step 6) or none: <why the value needs no target>.
+# eva_copy names the eva-sub-cli field that also gets the value (possibly changed to fit its model).
+# Rows with step_1_row "-" are the other columns the DGVa JSON holds. tests/test_dgva_json.py checks this
+# file against the DGVa JSON sections, the schema and etc/vcf_keys.yaml.
+step_1_row	source	target	eva_copy
+1	DGVA_ANALYSIS.ANALYSIS_TYPE	dgva_json:experiments[].analyses[].analysisType	analysis experimentType
+2	DGVA_ANALYSIS.REFERENCE_VALUE	dgva_json:experiments[].analyses[].referenceValue	
+3	DGVA_ANALYSIS.REFERENCE_TYPE	dgva_json:experiments[].analyses[].referenceType	
+4	DGVA_ANALYSIS.ANALYSIS_DESCRIPTION	dgva_json:experiments[].analyses[].analysisDescription	analysis description
+5	DGVA_DETECTION.DETECTION_METHOD	dgva_json:experiments[].detections[].detectionMethod	analysis software
+6	DGVA_DETECTION.DETECTION_DESCRIPTION	dgva_json:experiments[].detections[].detectionDescription	analysis pipelineDescriptions
+7	DGVA_EXPERIMENT.SUBMITTER_EXPERIMENT_ID	dgva_json:experiments[].submitterExperimentId	
+8	DGVA_EXPERIMENT.EXPERIMENT_TYPE	dgva_json:experiments[].experimentType	
+9	DGVA_EXPERIMENT.EXPERIMENT_SITE	dgva_json:experiments[].experimentSite	
+10	DGVA_EXPERIMENT.EXPERIMENT_RESOLUTION	dgva_json:experiments[].experimentResolution	
+11	DGVA_METHOD.METHOD_TYPE	dgva_json:experiments[].methods[].methodType	analysis experimentType
+12	DGVA_METHOD.METHOD_RESOLUTION	dgva_json:experiments[].methods[].methodResolution	
+13	DGVA_METHOD.METHOD_DESCRIPTION	dgva_json:experiments[].methods[].methodDescription	
+14	DGVA_PLATFORM.PLATFORM_NAME	dgva_json:experiments[].platforms[].platformName	analysis platform
+15	DGVA_SAMPLESET.SUBMITTER_SAMPLESET_ID	dgva_json:samplesets[].submitterSamplesetId	sample (pseudo-sample) name
+16	DGVA_SAMPLESET.SAMPLESET_NAME	dgva_json:samplesets[].samplesetName	
+17	DGVA_SAMPLESET.SAMPLESET_SIZE	dgva_json:samplesets[].samplesetSize	
+18	DGVA_SAMPLESET.SAMPLESET_TYPE	dgva_json:samplesets[].samplesetType	
+19	DGVA_SAMPLESET.SAMPLESET_SEX	dgva_json:samplesets[].samplesetSex	
+20	DGVA_SAMPLESET.SAMPLESET_POPULATION	dgva_json:samplesets[].samplesetPopulation	
+21	DGVA_SAMPLESET.SAMPLESET_DESCRIPTION	dgva_json:samplesets[].samplesetDescription	
+22	DGVA_STUDY.BIOPROJECT_ACCESSION	dgva_json:study.bioprojectAccession	project parentProject
+23	DGVA_STUDY.DBGAP_ID	dgva_json:study.dbgapId	project links
+24	DGVA_STUDY.EGA_ID	dgva_json:study.egaId	
+25	DGVA_STUDY.STUDY_URL	dgva_json:study.studyUrl	project links
+26	DGVA_STUDY.HOLD_DATE	dgva_json:study.holdDate	
+27	DGVA_STUDY.STUDY_COMPLETE	dgva_json:study.studyComplete	
+28	DGVA_STUDY.CREATION_DATE	dgva_json:study.creationDate	
+29	DGVA_STUDY.SUBMITTER_VERSION	dgva_json:study.submitterVersion	
+30	DGVA_STUDY.IS_CURATED	dgva_json:study.isCurated	
+31	DGVA_SUBMISSION.IS_TEST_DATA	dgva_json:submissions[].isTestData	
+32	DGVA_SUBMISSION.VLOAD_ID	dgva_json:submissions[].loadId	
+33	DGVA_SUBMISSION.EXCHANGE_SCHEMA_VERSION	dgva_json:submissions[].exchangeSchemaVersion	
+34	DGVA_SUBMISSION.STUDY_ID	dgva_json:submissions[].submissionStudyId	
+35	DGVA_SUBMISSION.IS_INDIRECT_SUBMISSION	dgva_json:submissions[].isIndirectSubmission	
+36	DGVA_SUBMISSION.VALIDATION_SCHEMA_VERSION	dgva_json:submissions[].validationSchemaVersion	
+37	EXPERIMENT_CURATION.CURATOR_NAME	dgva_json:experiments[].curations[].curatorName	
+38	EXPERIMENT_CURATION.CURATOR_EMAIL	dgva_json:experiments[].curations[].curatorEmail	
+39	EXPERIMENT_CURATION.CURATED_SET_NAME	dgva_json:experiments[].curations[].curatedSetName	
+40	EXPERIMENT_CURATION.CURATED_SET_LINK	dgva_json:experiments[].curations[].curatedSetLink	project links
+41	EXPERIMENT_EXT_LINK.EXTERNAL_LINK_ID	dgva_json:experiments[].externalLinks[]	analysis links
+42	EXPERIMENT_LIBRARY.LIBRARY_ABBREV	dgva_json:experiments[].libraries[].libraryAbbreviation	
+43	EXPERIMENT_LIBRARY.EXTERNAL_DB_ID	dgva_json:experiments[].libraries[].identifier	
+44	EXPERIMENT_LIBRARY.EXTERNAL_DB_ABBREV_NAME	dgva_json:experiments[].libraries[].database	
+45	EXPERIMENT_LIBRARY.INVALID	none: empty for every study	
+46	EXPERIMENT_LINK_URL.URL	dgva_json:experiments[].urls[]	project links
+47	EXPERIMENT_PLATFORM.PLATFORM_ID	dgva_json:experiments[].platforms[]	
+48	EXTERNAL_LINK.LINKED_OBJECT_TYPE	none: the kind of object a link belongs to, which follows from the link table	
+49	EXTERNAL_LINK.VAR_CALL_SUPPORT_ID	none: empty on the links of submitted calls	
+50	LINKED_EXPERIMENT.LINKED_EXPERIMENT_ID	dgva_json:experiments[].linkedExperiments[].submitterExperimentId	
+51	LINKED_VARIANT.LINKED_VARIANT_ID	vcf:PARENT_REGION_ACCESSION	
+52	LINKED_VARIANT_MUTATION_ORDER.MUTATION_ORDER	vcf:MUTATION_ORDER	
+53	PLATFORM_EXT_LINK.EXTERNAL_LINK_ID	dgva_json:experiments[].platforms[].externalLinks[]	
+54	PUBMED_PUBLICATION.FIRST_AUTHOR	dgva_json:publications[].firstAuthor	
+55	PUBMED_PUBLICATION.ARTICLE_ABSTRACT	dgva_json:publications[].articleAbstract	
+56	SAMPLESET_EXT_LINK.EXTERNAL_LINK_ID	dgva_json:samplesets[].externalLinks[]	
+57	SAMPLESET_ORGANISM.SAMPLESET_TAXONOMY_ID	dgva_json:samplesets[].taxonomyIds[]	
+58	SAMPLESET_PHENOTYPE.PHENOTYPE_CV_ID	dgva_json:samplesets[].phenotypes[].database	
+59	SAMPLESET_PHENO_DESCRIPTION.SAMPLESET_PHENO_DESCRIPTION	dgva_json:samplesets[].phenotypeDescriptions[]	
+60	SAMPLE_EXT_LINK.EXTERNAL_LINK_ID	dgva_json:samples[].externalLinks[]	sample BioSample accession (BioSD links)
+61	STUDY_ALIAS.STUDY_ALIAS_NAME	dgva_json:study.aliases[]	
+62	STUDY_COMMENT.STUDY_COMMENT	dgva_json:comments[].comment	
+63	STUDY_COMMENT.COMMENT_USER_NAME	dgva_json:comments[].userName	
+64	STUDY_COMMENT.COMMENT_TIMESTAMP	dgva_json:comments[].timestamp	
+65	STUDY_CONTACT.CONTACT_EMAIL	dgva_json:contacts[].email	submitterDetails email
+66	STUDY_CONTACT.CONTACT_PHONE	dgva_json:contacts[].telephone	submitterDetails telephone
+67	STUDY_CONTACT.AFFILIATION_NAME	dgva_json:contacts[].affiliationName	submitterDetails centre and laboratory; project centre
+68	STUDY_CONTACT.AFFILIATION_ADDRESS	dgva_json:contacts[].affiliationAddress	submitterDetails address
+69	STUDY_CONTACT.AFFILIATION_URL	dgva_json:contacts[].affiliationUrl	
+70	STUDY_FILE.FILE_NAME	dgva_json:files[].fileName	
+71	STUDY_FILE.FILE_TYPE	dgva_json:files[].fileType	
+72	STUDY_FILE.DATE_ADDED	dgva_json:files[].dateAdded	
+73	STUDY_FILE.FILE_CHECKSUM	dgva_json:files[].checksum	
+74	STUDY_FILE.FILE_DESCRIPTION	dgva_json:files[].description	
+75	STUDY_FILE.FILE_CONTENT	archive: the files themselves, archived with the study (plan step 6)	
+76	STUDY_UPDATE.SUBMISSION_VERSION	dgva_json:updates[].submissionVersion	
+77	STUDY_UPDATE.UPDATE_COMMENT	dgva_json:updates[].updateComment	
+78	STUDY_UPDATE.NEW_FEATURE	dgva_json:updates[].newFeature	
+79	STUDY_UPDATE.CORRECTION	dgva_json:updates[].correction	
+80	SUBJECT_COLLECTION.SUBJECT_COLLECTION_NAME	dgva_json:subjects[].collections[]	
+81	SUBJECT_EXT_LINK.EXTERNAL_LINK_ID	dgva_json:subjects[].externalLinks[]	
+82	SUBJECT_FAMILY_RELATIONSHIP.FAMILY_RELATIONSHIP	dgva_json:subjects[].familyRelationships[].relationship	
+83	SUBJECT_PHENOTYPE.PHENOTYPE_CV_ID	dgva_json:subjects[].phenotypes[].database	
+84	SUBJECT_PHENOTYPE_DESCRIPTION.PHENOTYPE_DESCRIPTION	dgva_json:subjects[].phenotypeDescriptions[]	
+85	SUBJECT_SAMPLE.SAMPLE_ID	dgva_json:subjects[].submitterSampleIds[]	
+86	VARIANT_CALL.SUBMITTER_VARIANT_CALL_TYPE	vcf:SUBMITTED_VARIANT_TYPE	
+87	VARIANT_CALL_COPY_NUMBER.REFERENCE_COPY_NUMBER	none: empty for submitted calls	
+88	VARIANT_CALL_SAMPLESET.SAMPLESET_ID	vcf:sample column (the sampleset pseudo-sample)	
+89	VARIANT_CALL_SEQUENCE.VARIANT_CALL_SEQ	vcf:ALT (SUBMITTED_SEQUENCE when it is not an allele)	
+90	VARIANT_CALL_VALIDATION.VALIDATION_EXPERIMENT_ID	vcf:VALIDATION_RESULT	
+91	VARIANT_CALL_VALIDATION.VALIDATION_RESULT	vcf:VALIDATION_RESULT	
+92	VARIANT_PLACEMENT.CHR_ACCESSION	none: empty on every placement	
+93	VARIANT_PLACEMENT_ALT_STATUS.ALT_STATUS	vcf:PLACEMENT_ALT_STATUS	
+94	VARIANT_PLACEMENT_ASSEM_UNIT.ASSEMBLY_UNIT	none: follows from CHROM through the assembly report	
+95	VARIANT_PLACEMENT_CIPOSLEFT.CIPOSLEFT	vcf:CIPOS	
+95	VARIANT_PLACEMENT_CIPOSRIGHT.CIPOSRIGHT	vcf:CIPOS	
+95	VARIANT_PLACEMENT_CIENDLEFT.CIENDLEFT	vcf:CIEND	
+95	VARIANT_PLACEMENT_CIENDRIGHT.CIENDRIGHT	vcf:CIEND	
+96	VARIANT_PLACEMENT_CI_IN_START.CI_PLUS	none: 0 on every placement (estd208)	
+97	VARIANT_PLACEMENT_CI_IN_START.CI_MINUS	none: 0 on every placement (estd208)	
+98	VARIANT_PLACEMENT_CI_IN_STOP.CI_PLUS	none: 0 on every placement (estd208)	
+99	VARIANT_PLACEMENT_CI_IN_STOP.CI_MINUS	none: 0 on every placement (estd208)	
+100	VARIANT_PLACEMENT_CI_START.CI_PLUS	vcf:CIPOS	
+101	VARIANT_PLACEMENT_CI_START.CI_MINUS	vcf:CIPOS	
+102	VARIANT_PLACEMENT_CI_STOP.CI_PLUS	vcf:CIEND	
+103	VARIANT_PLACEMENT_CI_STOP.CI_MINUS	vcf:CIEND	
+104	VARIANT_PLACEMENT_CYTOBAND.CYTOBAND_TAX_ID	none: the same value as the species	
+105	VARIANT_PLACEMENT_CYTOBAND.CYTOBAND	vcf:CYTOBAND	
+106	VARIANT_PLACEMENT_HGVS.HGVS_NAME	vcf:HGVS	
+107	VARIANT_REGION.EXCHANGE_ASSERTION_METHOD_ID	dgva_json:regionAssertionMethods[].exchangeAssertionMethodId	
+108	VARIANT_REGION.SUBMITTER_VARIANT_REGION_TYPE	vcf:SUBMITTED_VARIANT_TYPE	
+109	VARIANT_STUDY.REGION_OR_CALL	none: the record kind, carried by the accession prefix	
+110	VARIANT_STUDY.VARIANT_LOAD_VERSION	none: never above 1 for a submitted variant	
+111	VARIANT_STUDY.CREATED_DATE	dgva_json:variantLoadDates[].loadDate	
+112	VARIANT_WITHDRAWN.WITHDRAWAL_REASON	dgva_json:variantsNotInVcf[].withdrawalReason	
+113	VAR_CALL_REPEAT_COUNT.REPEAT_COUNT	vcf:RUC	
+114	VAR_PLAC_MUTATION_ORDER.MUTATION_ORDER	vcf:MUTATION_ORDER	
+115	VAR_PLAC_PLACEMENT_RANK.PLACEMENT_RANK	vcf:PLACEMENT_RANK	
+116	VAR_PLAC_PLACS_PER_ASSEM.PLACEMENTS_PER_ASSEMBLY	none: shown by EVENT and the record IDs	
+117	VAR_PLAC_REMAP_BEST_CLUST.REMAP_BEST_WITHIN_CLUSTER	remappings: remapped placements only (D3)	
+118	VAR_PLAC_REMAP_DIFF_CHR.REMAP_DIFF_CHR	remappings: remapped placements only (D3)	
+119	VAR_PLAC_REMAP_FAILURE_CODE.REMAP_FAILURE_CODE	remappings: remapped placements only (D3)	
+120	VAR_REG_REPEAT_COUNTS.REPEAT_COUNTS	vcf:RUC	
+121	VAR_REG_REPEAT_MOTIF.REPEAT_MOTIF	vcf:RUS	
+load table	ESTD214_CALLS_CN.COPY_NUMBER	vcf:CN	
+load table	ESTD219_CALLS_CN.COPY_NUMBER	vcf:CN	
+load table	ESTD219_CALLS_CN.AF	vcf:AF	
+-	DGVA_EXPERIMENT.SRA_ACCESSION	dgva_json:experiments[].sraAccession	
+-	DGVA_SAMPLE.BIOSAMPLE_ACCESSION	dgva_json:samples[].biosampleAccession	
+-	DGVA_SAMPLE.SAMPLE_CANCER	dgva_json:samples[].cancer	
+-	DGVA_SAMPLE.SAMPLE_CELL_TYPE	dgva_json:samples[].cellType	
+-	DGVA_SAMPLE.SAMPLE_KARYOTYPE	dgva_json:samples[].karyotype	
+-	DGVA_SAMPLE.SUBMITTER_SAMPLE_ID	dgva_json:samples[].submitterSampleId	
+-	DGVA_STUDY.DISPLAY_NAME	dgva_json:study.displayName	
+-	DGVA_STUDY.STUDY_DESCRIPTION	dgva_json:study.studyDescription	
+-	DGVA_STUDY.STUDY_TYPE	dgva_json:study.studyType	
+-	DGVA_SUBJECT.SUBJECT_AGE	dgva_json:subjects[].age	
+-	DGVA_SUBJECT.SUBJECT_AGE_UNITS	dgva_json:subjects[].ageUnits	
+-	DGVA_SUBJECT.SUBJECT_KARYOTYPE	dgva_json:subjects[].karyotype	
+-	DGVA_SUBJECT.SUBJECT_POPULATION	dgva_json:subjects[].population	
+-	DGVA_SUBJECT.SUBJECT_SEX	dgva_json:subjects[].sex	
+-	DGVA_SUBJECT.SUBJECT_TAXONOMY_ID	dgva_json:subjects[].taxonomyId	
+-	DGVA_SUBJECT.SUBMITTER_SUBJECT_ID	dgva_json:subjects[].submitterSubjectId	
+-	EXTERNAL_LINK.EXTERNAL_DB_ID	dgva_json:experiments[].platforms[].externalLinks[].identifier	
+-	EXTERNAL_LINK.EXTERNAL_DB_ID	dgva_json:experiments[].externalLinks[].identifier	
+-	EXTERNAL_LINK.EXTERNAL_DB_ID	dgva_json:samplesets[].externalLinks[].identifier	
+-	EXTERNAL_LINK.EXTERNAL_DB_ID	dgva_json:samples[].externalLinks[].identifier	
+-	EXTERNAL_LINK.EXTERNAL_DB_ID	dgva_json:subjects[].externalLinks[].identifier	
+-	EXTERNAL_LINK.EXTERNAL_DB_NAME	dgva_json:experiments[].platforms[].externalLinks[].database	
+-	EXTERNAL_LINK.EXTERNAL_DB_NAME	dgva_json:experiments[].externalLinks[].database	
+-	EXTERNAL_LINK.EXTERNAL_DB_NAME	dgva_json:samplesets[].externalLinks[].database	
+-	EXTERNAL_LINK.EXTERNAL_DB_NAME	dgva_json:samples[].externalLinks[].database	
+-	EXTERNAL_LINK.EXTERNAL_DB_NAME	dgva_json:subjects[].externalLinks[].database	
+-	ORGANISM_CV.SPECIES_LATIN_NAME	dgva_json:study.organisms[].scientificName	
+-	PHENOTYPE_CV.PHENOTYPE_DATABASE_ID	dgva_json:samplesets[].phenotypes[].identifier	
+-	PHENOTYPE_CV.PHENOTYPE_DATABASE_ID	dgva_json:subjects[].phenotypes[].identifier	
+-	PUBMED_PUBLICATION.ARTICLE_TITLE	dgva_json:publications[].articleTitle	
+-	PUBMED_PUBLICATION.JOURNAL_TITLE	dgva_json:publications[].journalTitle	
+-	PUBMED_PUBLICATION.PUBLICATION_YEAR	dgva_json:publications[].publicationYear	
+-	SAMPLE_SAMPLESET.SAMPLESET_ID	dgva_json:samples[].submitterSamplesetIds[]	
+-	STUDY_CONTACT.CONTACT_ROLE	dgva_json:contacts[].role	
+-	STUDY_CONTACT.FIRST_NAME	dgva_json:contacts[].firstName	
+-	STUDY_CONTACT.LAST_NAME	dgva_json:contacts[].lastName	
+-	STUDY_ORGANISM.TAXONOMY_ID	dgva_json:study.organisms[].taxonomyId	
+-	STUDY_PUBMED_PUBLICATION.PUBMED_ID	dgva_json:publications[].pubmedId	
+-	STUDY_TYPE_CV.STUDY_TYPE_DESCRIPTION	dgva_json:study.studyTypeDescription	
+-	SUBJECT_FAMILY_RELATIONSHIP.RELATED_SUBJECT_ID	dgva_json:subjects[].familyRelationships[].relatedSubmitterSubjectId	
+-	VARIANT_STUDY.VARIANT_ACCESSION	dgva_json:variantsNotInVcf[].accession	
+-	VARIANT_WITHDRAWN.STUDY_ACCESSION	dgva_json:variantsNotInVcf[].withdrawnByStudy	
+-	VAR_REG_ASSERT_METHOD.ASSERTION_METHOD	dgva_json:regionAssertionMethods[].assertionMethod	

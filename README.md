@@ -21,6 +21,8 @@ imported from it.
   VCF key, or rows that disagree all stop the study. Types with no VCF 4.4 allele get one defined in the file's header.
 - **Lists** what is in no VCF (withdrawn, unplaced, remapped-only and no-position variants; placements with no start or
   chromosome; duplicate placements) in a side list per study.
+- **Keeps all the metadata:** the eva-sub-cli metadata JSON, and a DGVa JSON per study with every DGVa metadata value
+  as submitted and what the VCFs can't hold ([`docs/dgva-json.md`](docs/dgva-json.md)).
 
 The VCF representation (keys, record rules, open decisions) is in
 [`docs/vcf-representation.md`](docs/vcf-representation.md). The DGVa data the extraction does not yet handle is
@@ -90,6 +92,9 @@ dgva-extraction --config ~/dgva/config.yaml extract --study estd1 --assembly GCA
 # Variants of a study that are in no VCF
 dgva-extraction --config ~/dgva/config.yaml side-list --study estd1 --output estd1.side_list.tsv
 
+# The DGVa JSON of a study (docs/dgva-json.md), after extract: estd1.dgva.json and its section counts
+dgva-extraction --config ~/dgva/config.yaml dgva-json --study estd1 --extraction-dir output/ --output-dir output/
+
 # Off-hours checks over the whole database (full scans: run outside busy hours): the study list, the types in use,
 # the calls analyses per discovery description, the calls validated more than once. Writes one TSV per step and
 # summary.md, updated after each step. --study and --step restrict it, for a short trial.
@@ -119,6 +124,8 @@ An extraction goes database rows → `VariantRecord`s → VCF lines:
 - `study_extraction.py`: routes records to their VCFs (regions, calls per description, per sample) and writes the
   statistics and side list; `sample_routing.py` and `genotype.py` decide the per-sample VCFs and genotypes;
 - `submission_metadata.py` and `biosample_lookup.py`: the eva-sub-cli metadata JSON;
+- `dgva_json.py`: the DGVa JSON, its schema (`etc/dgva_json_schema.json`) and the target table
+  (`etc/metadata_targets.tsv`);
 - `check_queries.py` and `check_summaries.py`: the off-hours checks (their queries, and their database-free
   summaries);
 - `database_connection.py` (the SELECT-only connection and the SQL in `sql/`), `config.py`, `report_helpers.py`;

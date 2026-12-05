@@ -210,22 +210,22 @@ Needs `VARIANT_CALL_EXPERIMENT` (one experiment per call), `VARIANT_CALL_VALIDAT
 ### 4b3. Metadata JSON: what eva-sub-cli can't hold (sprint 4, ticket 19, 2026-12-04)
 
 `dgva-extraction metadata` writes `<study>.metadata_losses.tsv` (study, section, item, detail) next to
-`submission_metadata.json`. These are the inputs for the DGVa JSON of ticket 21. Rules: `docs/vcf-representation.md`, "Metadata
-JSON".
+`submission_metadata.json`. The DGVa JSON (`docs/dgva-json.md`) keeps the values these losses refer to, as
+submitted. Rules: `docs/vcf-representation.md`, "Metadata JSON".
 
-| Case | Studies | What the metadata does | Ticket 21 |
+| Case | Studies | What the metadata does | DGVa JSON (ticket 21) |
 |---|---|---|---|
-| No contact at all | `estd235` | `metadata` fails (`MetadataError`) | Needs a contact, or a placeholder agreed with the EVA team |
-| Contacts without a last name, email or affiliation | 15 (`nstd37`, `nstd75`, `nstd102` have no contact with both a last name and an email) | Kept, with empty names and affiliations ("partial contacts"); a missing email becomes `noreply@example.com`, which the schema's email format requires; listed | Keep the DGVa contacts as they are |
-| Email that isn't an address | 3 (`GLESSNER.chop.edu`) | `noreply@example.com`; listed | Keep the submitted value |
-| Several study organisms | `estd118`, `nstd115`, `nstd144`, `nstd8`, `nstd82`, `nstd19` | One project `taxId`: the assemblies' shared taxonomy, or the one with the most VCF files; listed | All organisms |
-| Study type and its description | all | Written in the project description only | The study type |
-| Hold date | all (all past) | Not written | The original hold date |
-| `experimentType` of methods with no fitting term (qPCR, PCR, MLPA, FISH, optical mapping…) and of mixed methods | many | `Curation`; listed. The method is in the analysis description | The DGVa method, analysis and detection method |
+| No contact at all | `estd235` | `metadata` fails (`MetadataError`) | Still open for eva-sub-cli. The DGVa JSON has no `contacts` (none in the database) |
+| Contacts without a last name, email or affiliation | 15 (`nstd37`, `nstd75`, `nstd102` have no contact with both a last name and an email) | Kept, with empty names and affiliations ("partial contacts"); a missing email becomes `noreply@example.com`, which the schema's email format requires; listed | Done: `contacts`, as submitted |
+| Email that isn't an address | 3 (`GLESSNER.chop.edu`) | `noreply@example.com`; listed | Done: `contacts[].email`, as submitted |
+| Several study organisms | `estd118`, `nstd115`, `nstd144`, `nstd8`, `nstd82`, `nstd19` | One project `taxId`: the assemblies' shared taxonomy, or the one with the most VCF files; listed | Done: `study.organisms` |
+| Study type and its description | all | Written in the project description only | Done: `study.studyType`, `study.studyTypeDescription` |
+| Hold date | all (all past) | Not written | Done: `study.holdDate` |
+| `experimentType` of methods with no fitting term (qPCR, PCR, MLPA, FISH, optical mapping…) and of mixed methods | many | `Curation`; listed. The method is in the analysis description | Done: `experiments[].methods`, `analyses`, `detections` |
 | Regions analysis `experimentType` | all | `Curation`; listed | — |
-| Subject phenotypes (`SUBJECT_PHENOTYPE`) | studies with phenotypes | Not written; listed | The subject phenotypes |
-| DGVa samples in no VCF (no calls) | e.g. `nstd133` | Not written; listed | The samples |
-| RefSeq-only assemblies (section 1e) | 101 studies | Their VCFs are left out of the metadata; listed. A study with only such assemblies fails | Decision deferred |
+| Subject phenotypes (`SUBJECT_PHENOTYPE`) | studies with phenotypes | Not written; listed | Done: `subjects[].phenotypes`, `phenotypeDescriptions` |
+| DGVa samples in no VCF (no calls) | e.g. `nstd133` | Not written; listed | Done: `samples` (every DGVa sample) |
+| RefSeq-only assemblies (section 1e) | 101 studies | Their VCFs are left out of the metadata; listed. A study with only such assemblies fails | Decision deferred (eva-sub-cli). The DGVa JSON doesn't depend on the assembly |
 | Sample with no BioSample found (no `BioSD` link, Coriell ID not found or ambiguous) | most | A new `bioSampleObject`, ERC000011 `collection date` and `geographic location` set to `not provided` | — |
 
 ### 4c. Variant annotations: done (sprint 4, ticket 20, 2026-12-04)
