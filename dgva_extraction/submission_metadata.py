@@ -25,6 +25,7 @@ from typing import Dict, Iterable, List, Optional, Set
 from dgva_extraction.biosample_lookup import BioSampleLookup
 from dgva_extraction.experiment_descriptions import CALLING_TYPES, Descriptions, description_sort_key
 from dgva_extraction.sample_routing import SAMPLE, SAMPLESET, unspecified_name
+from dgva_extraction.study_reader import REMAPPED, REMAPPED_FILE_PART
 
 SCHEMA_URL = 'https://raw.githubusercontent.com/EBIvariation/eva-sub-cli/refs/tags/v0.7.1/eva_sub_cli/etc/eva_schema.json'
 # eva-sub-cli compares the text with whitespace collapsed and case ignored (semantic_metadata.DATA_ACCESS_STATEMENT).
@@ -100,13 +101,16 @@ def read_vcf(path) -> VcfFile:
                 chromosomes.add(line.split('\t', 1)[0])
     if 'DGVa_assembly' not in meta or 'DGVa_records' not in meta:
         raise MetadataError(f'{path} has no ##DGVa_assembly or ##DGVa_records line: not written by extract')
+    if meta.get('DGVa_placements') == REMAPPED:
+        raise MetadataError(f'{path} holds DGVa\'s remapped placements: never submitted (decision D3)')
     return VcfFile(path, meta['DGVa_assembly'], meta['DGVa_records'], meta.get('DGVa_experiment_description'),
                    meta.get('DGVa_sample'), meta.get('DGVa_sample_type'), columns, chromosomes)
 
 
 def study_vcfs(study, directory) -> List[VcfFile]:
+    # The remappings files (docs/remappings.md) are never submitted: left out by name, and refused by read_vcf.
     paths = sorted(os.path.join(directory, name) for name in os.listdir(directory)
-                   if name.startswith(f'{study}_') and name.endswith('.vcf'))
+                   if name.startswith(f'{study}_') and name.endswith('.vcf') and REMAPPED_FILE_PART not in name)
     if not paths:
         raise MetadataError(f'No VCF of {study} in {directory}: run extract first')
     return [read_vcf(path) for path in paths]

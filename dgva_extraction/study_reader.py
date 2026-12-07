@@ -50,6 +50,8 @@ SOMATIC_ORIGIN = 'somatic'
 SUBMITTED = 'submitted'
 REMAPPED = 'remapped'
 PLACEMENT_CLASSES = (SUBMITTED, REMAPPED)
+# In the name of every remappings file (<study>_<assembly>.remapped.*): what `metadata` and `dgva-json` leave out.
+REMAPPED_FILE_PART = '.remapped.'
 
 
 @dataclass(frozen=True)

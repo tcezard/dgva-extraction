@@ -20,7 +20,7 @@ from typing import Callable, Dict, Iterable, List, Optional, Tuple
 import yaml
 
 from dgva_extraction.experiment_descriptions import Descriptions, description_sort_key
-from dgva_extraction.study_reader import SideListEntry
+from dgva_extraction.study_reader import REMAPPED_FILE_PART, SideListEntry
 
 SCHEMA_VERSION = '1.0.0'
 PACKAGE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -553,6 +553,8 @@ def pseudo_sample_rows(path):
 def placement_side_list_rows(study, extraction_dir):
     rows = []
     for path in sorted(glob.glob(os.path.join(extraction_dir, f'{study}_*.side_list.tsv'))):
+        if REMAPPED_FILE_PART in os.path.basename(path):
+            continue  # the remappings files' side lists (docs/remappings.md)
         with open(path) as handle:
             for row in csv.DictReader(handle, delimiter='\t'):
                 if list(row) != list(SideListEntry.COLUMNS):

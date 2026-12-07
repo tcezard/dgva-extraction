@@ -1,8 +1,9 @@
 """DGVa's remapped placements of one study: the remappings files (decision D3, docs/remappings.md).
 
 DGVa and NCBI remapped most studies from their submitted assembly to newer ones. Those placements are not the
-submitter's data, so they are never in a submitted VCF. They are kept, labelled, in one VCF per study and target
-assembly, <study>_<assembly>.remapped.vcf, archived with the study and never submitted:
+submitter's data, so they are never in a submitted VCF. They are kept, labelled, per study and target assembly, in
+<study>_<assembly>.remapped.regions.vcf and the calls VCFs, archived with the study and never
+submitted:
 - the records are read by the same reader as the submitted VCFs (StudyReader with the remapped class), so a remapped
   placement is written as its submitted one is, with PLACEMENT_METHOD=Remapped and the remap score, alignment pass
   and flags;
@@ -10,6 +11,12 @@ assembly, <study>_<assembly>.remapped.vcf, archived with the study and never sub
 - a placement stored twice, under the GenBank and the RefSeq accession of one assembly (same assembly name), is kept
   once, under the GenBank accession; the RefSeq copy goes on the RefSeq accession's side list;
 - placements of withdrawn variants are in no file, as in the submitted VCFs; they are counted in the summary.
+
+The files are split as the submitted VCFs are (dgva_extraction.study_extraction): regions apart from calls, and the
+calls per experiment description and per sample, with their genotypes, named as the submitted files with
+".remapped" before the kind (<study>_<assembly>[_<description>][.<sample>].remapped.calls.vcf). In one file, a call
+and its identical region, or the calls of two samples at one position, would be duplicated records, which
+vcf_validator refuses for breakends.
 
 Every remapped placement of the study is accounted for: written, on a side list, or counted as withdrawn. The run
 fails if the numbers read differ from the database's counts.
@@ -25,8 +32,8 @@ from ebi_eva_common_pyutils.logger import logging_config as log_cfg
 from dgva_extraction.extraction_errors import ExtractionError
 from dgva_extraction.reference_genome import FastaReference, Genome
 from dgva_extraction.report_helpers import peak_memory_mb, write_rows
-from dgva_extraction.study_reader import REMAPPED, SideListEntry, StudyReader, write_side_list
-from dgva_extraction.vcf_writer import StudyVcfWriter, VcfLineBuilder
+from dgva_extraction.study_extraction import REGIONS, StudyExtraction
+from dgva_extraction.study_reader import REMAPPED, REMAPPED_FILE_PART, SideListEntry, StudyReader, write_side_list
 
 logger = log_cfg.get_logger(__name__)
 
@@ -44,11 +51,17 @@ COPY_COLUMNS = (
     'remap_best_within_cluster',
 )
 SUMMARY_COLUMNS = ('study', 'assembly', 'assembly_name', 'remapped_placements', 'remap_failed_placements',
-                   'withdrawn_placements', 'refseq_copies', 'records_written', 'side_list', 'vcf')
-# The VCF header says what the file is: not submitted data.
-REMAPPED_META = (('DGVa_records', 'remapped'),
+                   'withdrawn_placements', 'refseq_copies', 'records_written', 'side_list', 'vcfs')
+# The VCF header says what the file is: not submitted data. `metadata` refuses a VCF with DGVa_placements=remapped.
+REMAPPED_META = (('DGVa_placements', REMAPPED),
                  ('DGVa_remapped_placements', 'Placements computed by DGVa or NCBI remapping from the submitted '
                                               'placements. Not submitted data: never submitted to EVA (decision D3)'))
+
+
+def _regions_first(item):
+    """Sort key of (label, writer) pairs: the regions VCF, then the calls VCFs by label."""
+    label, _ = item
+    return label != REGIONS, label
 
 
 @dataclass(frozen=True)
@@ -138,7 +151,7 @@ class RemappingExtraction:
         self.lookups = None
 
     def prefix(self, assembly):
-        return os.path.join(self.output_dir, f'{self.study}_{assembly}.remapped')
+        return os.path.join(self.output_dir, f'{self.study}_{assembly}{REMAPPED_FILE_PART[:-1]}')
 
     def run(self, database) -> int:
         """Write every target assembly's files; returns the exit status (1 when a record was refused)."""
@@ -162,9 +175,9 @@ class RemappingExtraction:
             if len(side_list) != assembly.remap_failed_placements:
                 raise ExtractionError(f'{self.study} {assembly.accession}: {len(side_list)} Remap failed placements '
                                       f'read, {assembly.remap_failed_placements} counted')
-            written, vcf = 0, ''
+            written, vcfs = 0, []
             if assembly.remapped_placements:
-                written, vcf, refused = self._write_assembly(database, assembly, references.get(assembly.accession),
+                written, vcfs, refused = self._write_assembly(database, assembly, references.get(assembly.accession),
                                                              left_out.get(assembly.accession, {}), side_list)
                 status = max(status, refused)
             write_side_list(self.prefix(assembly.accession) + '.side_list.tsv', side_list)
@@ -174,7 +187,7 @@ class RemappingExtraction:
                 'remap_failed_placements': assembly.remap_failed_placements,
                 'withdrawn_placements': assembly.withdrawn_placements,
                 'refseq_copies': len(left_out.get(assembly.accession, {})), 'records_written': written,
-                'side_list': len(side_list), 'vcf': vcf})
+                'side_list': len(side_list), 'vcfs': ','.join(vcfs)})
         write_rows(os.path.join(self.output_dir, f'{self.study}.remappings.tsv'), SUMMARY_COLUMNS, self.summary_rows)
         return status
 
@@ -192,7 +205,8 @@ class RemappingExtraction:
         return references
 
     def _write_assembly(self, database, assembly, reference, left_out, side_list):
-        """The VCF of one assembly. Returns (records written, VCF file name or '', 1 if a record was refused).
+        """The VCFs of one assembly, written as `extract` writes the submitted ones. Returns (records written, the
+        VCF file names, 1 if a record was refused).
 
         With no reference, every remapped placement of the assembly is a RefSeq copy: the reader still reads them,
         to put them on the side list and count them."""
@@ -201,46 +215,44 @@ class RemappingExtraction:
         reader = StudyReader(database, self.study, assembly.accession, placement_class=REMAPPED,
                              placements_left_out=left_out, lookups=self.lookups)
         fasta = FastaReference(reference[0]) if reference else None
-        writer = None
-        if fasta is not None:
-            writer = StudyVcfWriter(prefix + '.vcf', VcfLineBuilder(Genome(fasta, reference[1], assembly.accession)),
-                                    reference_name=assembly.accession,
-                                    meta_lines=[('DGVa_study', self.study), ('DGVa_assembly', assembly.accession),
-                                                *REMAPPED_META],
-                                    source=self.source)
+        extraction = StudyExtraction(
+            self.study, assembly.accession, self.output_dir, Genome(fasta, reference[1], assembly.accession),
+            source=self.source, file_part=REMAPPED_FILE_PART[:-1], meta_lines=REMAPPED_META,
+            study_files=False) if fasta else None
         try:
-            for record in reader.records():
-                if writer is None:
+            if extraction is None:
+                for record in reader.records():
                     raise ExtractionError(f'{record.accession}: a record to write on {assembly.accession}, whose '
                                           f'remapped placements are all RefSeq copies')
-                writer.write(record)
+            else:
+                extraction.write_records(reader)
             self.lookups = reader.lookups
             side_list.extend(reader.side_list)
             if reader.counts['placements'] != assembly.remapped_placements:
                 raise ExtractionError(f'{self.study} {assembly.accession}: {reader.counts["placements"]} remapped '
                                       f'placements read, {assembly.remapped_placements} counted')
-            refused = sum(writer.statistics.refused.values()) if writer else 0
-            written = writer.statistics.written if writer and not refused else 0
+            writers = extraction.writers if extraction else {}
+            refused = extraction.finish() if extraction else 0
             if refused:
-                logger.error('%s %s: %s remapped record(s) refused; no remappings VCF was written. See %s',
-                             self.study, assembly.accession, refused, prefix + '.stats.tsv')
-            elif written:
-                writer.finish()
-            self._write_stats(prefix + '.stats.tsv', writer, reader, started)
-            return written, os.path.basename(prefix + '.vcf') if written else '', 1 if refused else 0
+                logger.error('%s %s: remapped record(s) refused; no remappings VCF was written. See %s',
+                             self.study, assembly.accession, prefix + '.stats.tsv')
+            finished = [] if refused else [writer for _, writer in sorted(writers.items(), key=_regions_first)
+                                           if writer.statistics.written]
+            self._write_stats(prefix + '.stats.tsv', writers, reader, started)
+            return (sum(writer.statistics.written for writer in finished),
+                    [os.path.basename(writer.output_path) for writer in finished], refused)
         finally:
-            if writer is not None:
-                writer.abort()  # removes the temporary files; a finished VCF stays
-            if fasta is not None:
+            if extraction is not None:
+                extraction.abort()  # removes the temporary files; a finished VCF stays
                 fasta.close()
 
     @staticmethod
-    def _write_stats(path, writer, reader, started):
+    def _write_stats(path, writers, reader, started):
         with open(path, 'w') as handle:
             handle.write('file\tcategory\tvalue\tcount\n')
-            if writer is not None:
+            for label, writer in sorted(writers.items(), key=_regions_first):
                 for category, value, count in writer.statistics.report_rows():
-                    handle.write(f'remapped\t{category}\t{value}\t{count}\n')
+                    handle.write(f'remapped_{label}\t{category}\t{value}\t{count}\n')
             for name, count in sorted(reader.counts.items()):
                 handle.write(f'all\treader\t{name}\t{count}\n')
             handle.write(f'all\trun\tseconds\t{time.monotonic() - started:.1f}\n')
@@ -248,7 +260,7 @@ class RemappingExtraction:
 
     def summary(self):
         written = sum(row['records_written'] for row in self.summary_rows)
-        files = [row['vcf'] for row in self.summary_rows if row['vcf']]
+        files = [name for row in self.summary_rows for name in row['vcfs'].split(',') if name]
         failed = sum(row['remap_failed_placements'] for row in self.summary_rows)
         copies = sum(row['refseq_copies'] for row in self.summary_rows)
         return (f'{self.study}: {written} remapped records in {len(files)} VCF(s) '

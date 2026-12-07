@@ -97,8 +97,9 @@ dgva-extraction --config ~/dgva/config.yaml side-list --study estd1 --output est
 # The DGVa JSON of a study (docs/dgva-json.md), after extract: estd1.dgva.json and its section counts
 dgva-extraction --config ~/dgva/config.yaml dgva-json --study estd1 --extraction-dir output/ --output-dir output/
 
-# DGVa's remapped placements of a study (docs/remappings.md): one <study>_<assembly>.remapped.vcf per target
-# assembly, its side list (Remap failed placements, RefSeq copies) and statistics, and a summary per study
+# DGVa's remapped placements of a study (docs/remappings.md): per target assembly, VCFs split as the submitted ones,
+# named with .remapped before the kind (<study>_<assembly>.remapped.regions.vcf, ...remapped.calls.vcf), its side list (Remap failed placements, RefSeq copies) and statistics, and
+# a summary per study. Never submitted: metadata leaves them out.
 dgva-extraction --config ~/dgva/config.yaml remappings --study estd1 --reference-dir references/ --output-dir output/
 
 # Off-hours checks over the whole database (full scans: run outside busy hours): the study list, the types in use,
