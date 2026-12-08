@@ -16,6 +16,7 @@ dependencies = [
     'ebi-eva-common-pyutils >= 1.0.0',
     'oracledb >= 2.0',
     'PyYAML >= 6.0',
+    'jsonschema >= 4.18',
 ]
 classifiers = [
     'Development Status :: 2 - Pre-Alpha',
@@ -43,7 +44,7 @@ test = ['pytest']
 packages = ['dgva_extraction']
 
 [tool.setuptools.package-data]
-'dgva_extraction' = ['sql/*.sql', 'etc/*.yaml']
+'dgva_extraction' = ['sql/*.sql', 'etc/*.yaml', 'etc/*.json', 'etc/*.tsv']
 
 [tool.setuptools_scm]
 write_to = 'dgva_extraction/_version.py'

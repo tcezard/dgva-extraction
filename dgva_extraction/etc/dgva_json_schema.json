@@ -1,0 +1,1027 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/EBIvariation/dgva-extraction/dgva_json_schema/1.0.0",
+  "title": "DGVa study metadata",
+  "description": "Every DGVa metadata value of one study, as DGVa stored it, and what its VCFs cannot hold. Written by dgva-extraction (docs/dgva-json.md).",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "const": "1.0.0",
+      "description": "Version of this schema"
+    },
+    "studyAccession": {
+      "type": "string",
+      "description": "DGVa study accession (estd/nstd)"
+    },
+    "study": {
+      "type": "object",
+      "properties": {
+        "displayName": {
+          "type": "string",
+          "description": "Name of the study as DGVa displayed it [DGVA_STUDY.DISPLAY_NAME]"
+        },
+        "studyType": {
+          "type": "string",
+          "description": "Type of study (STUDY_TYPE_CV) [DGVA_STUDY.STUDY_TYPE]"
+        },
+        "studyTypeDescription": {
+          "type": "string",
+          "description": "Description of the study type [STUDY_TYPE_CV.STUDY_TYPE_DESCRIPTION]"
+        },
+        "studyDescription": {
+          "type": "string",
+          "description": "Description of the study [DGVA_STUDY.STUDY_DESCRIPTION]"
+        },
+        "bioprojectAccession": {
+          "type": "string",
+          "description": "BioProject accession [DGVA_STUDY.BIOPROJECT_ACCESSION]"
+        },
+        "dbgapId": {
+          "type": "string",
+          "description": "dbGaP study ID [DGVA_STUDY.DBGAP_ID]"
+        },
+        "egaId": {
+          "type": "string",
+          "description": "EGA study ID [DGVA_STUDY.EGA_ID]"
+        },
+        "studyUrl": {
+          "type": "string",
+          "description": "Web page of the study [DGVA_STUDY.STUDY_URL]"
+        },
+        "holdDate": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}$",
+          "description": "Date until which the study was held private [DGVA_STUDY.HOLD_DATE]"
+        },
+        "creationDate": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}$",
+          "description": "Date the study was first entered in DGVa [DGVA_STUDY.CREATION_DATE]"
+        },
+        "studyComplete": {
+          "type": "boolean",
+          "description": "Whether the submitter declared the study complete [DGVA_STUDY.STUDY_COMPLETE]"
+        },
+        "submitterVersion": {
+          "type": "string",
+          "description": "Version of the study given by the submitter [DGVA_STUDY.SUBMITTER_VERSION]"
+        },
+        "isCurated": {
+          "type": "boolean",
+          "description": "Whether the study is a curated set [DGVA_STUDY.IS_CURATED]"
+        },
+        "aliases": {
+          "type": "array",
+          "description": "Other names of the study",
+          "items": {
+            "type": "string",
+            "description": "Another name of the study [STUDY_ALIAS.STUDY_ALIAS_NAME]"
+          },
+          "minItems": 1
+        },
+        "organisms": {
+          "type": "array",
+          "description": "Every organism of the study",
+          "items": {
+            "type": "object",
+            "properties": {
+              "taxonomyId": {
+                "type": "integer",
+                "description": "NCBI taxonomy ID [STUDY_ORGANISM.TAXONOMY_ID]"
+              },
+              "scientificName": {
+                "type": "string",
+                "description": "Scientific name of the organism [ORGANISM_CV.SPECIES_LATIN_NAME]"
+              }
+            },
+            "additionalProperties": false
+          },
+          "minItems": 1
+        }
+      },
+      "additionalProperties": false,
+      "description": "The study"
+    },
+    "submissions": {
+      "type": "array",
+      "description": "The submissions that loaded the study",
+      "items": {
+        "type": "object",
+        "properties": {
+          "submissionStudyId": {
+            "type": "string",
+            "description": "Study ID given in the submission [DGVA_SUBMISSION.STUDY_ID]"
+          },
+          "loadId": {
+            "type": "string",
+            "description": "DGVa load ID (VLOAD_n), the directory of the submitted files [DGVA_SUBMISSION.VLOAD_ID]"
+          },
+          "exchangeSchemaVersion": {
+            "type": "string",
+            "description": "Version of the Exchange XML schema [DGVA_SUBMISSION.EXCHANGE_SCHEMA_VERSION]"
+          },
+          "validationSchemaVersion": {
+            "type": "string",
+            "description": "Version of the validation schema [DGVA_SUBMISSION.VALIDATION_SCHEMA_VERSION]"
+          },
+          "isTestData": {
+            "type": "boolean",
+            "description": "Whether the submission was test data [DGVA_SUBMISSION.IS_TEST_DATA]"
+          },
+          "isIndirectSubmission": {
+            "type": "boolean",
+            "description": "Whether the data was submitted through another archive [DGVA_SUBMISSION.IS_INDIRECT_SUBMISSION]"
+          }
+        },
+        "additionalProperties": false
+      },
+      "minItems": 1
+    },
+    "contacts": {
+      "type": "array",
+      "description": "Every contact of the study, as submitted",
+      "items": {
+        "type": "object",
+        "properties": {
+          "role": {
+            "type": "string",
+            "description": "Role of the contact (Submitter, First author...) [STUDY_CONTACT.CONTACT_ROLE]"
+          },
+          "firstName": {
+            "type": "string",
+            "description": "First name [STUDY_CONTACT.FIRST_NAME]"
+          },
+          "lastName": {
+            "type": "string",
+            "description": "Last name [STUDY_CONTACT.LAST_NAME]"
+          },
+          "email": {
+            "type": "string",
+            "description": "Email address, as submitted [STUDY_CONTACT.CONTACT_EMAIL]"
+          },
+          "telephone": {
+            "type": "string",
+            "description": "Telephone number [STUDY_CONTACT.CONTACT_PHONE]"
+          },
+          "affiliationName": {
+            "type": "string",
+            "description": "Name of the institution [STUDY_CONTACT.AFFILIATION_NAME]"
+          },
+          "affiliationAddress": {
+            "type": "string",
+            "description": "Address of the institution [STUDY_CONTACT.AFFILIATION_ADDRESS]"
+          },
+          "affiliationUrl": {
+            "type": "string",
+            "description": "Web page of the institution [STUDY_CONTACT.AFFILIATION_URL]"
+          }
+        },
+        "additionalProperties": false
+      },
+      "minItems": 1
+    },
+    "publications": {
+      "type": "array",
+      "description": "Publications of the study, as DGVa stored them",
+      "items": {
+        "type": "object",
+        "properties": {
+          "pubmedId": {
+            "type": "integer",
+            "description": "PubMed ID [STUDY_PUBMED_PUBLICATION.PUBMED_ID]"
+          },
+          "articleTitle": {
+            "type": "string",
+            "description": "Title of the article [PUBMED_PUBLICATION.ARTICLE_TITLE]"
+          },
+          "firstAuthor": {
+            "type": "string",
+            "description": "First author [PUBMED_PUBLICATION.FIRST_AUTHOR]"
+          },
+          "journalTitle": {
+            "type": "string",
+            "description": "Journal [PUBMED_PUBLICATION.JOURNAL_TITLE]"
+          },
+          "publicationYear": {
+            "type": "integer",
+            "description": "Year of publication [PUBMED_PUBLICATION.PUBLICATION_YEAR]"
+          },
+          "articleAbstract": {
+            "type": "string",
+            "description": "Abstract (truncated to 4000 characters) [PUBMED_PUBLICATION.ARTICLE_ABSTRACT]"
+          }
+        },
+        "additionalProperties": false
+      },
+      "minItems": 1
+    },
+    "comments": {
+      "type": "array",
+      "description": "Comments on the study",
+      "items": {
+        "type": "object",
+        "properties": {
+          "comment": {
+            "type": "string",
+            "description": "Text of the comment [STUDY_COMMENT.STUDY_COMMENT]"
+          },
+          "userName": {
+            "type": "string",
+            "description": "Who added the comment [STUDY_COMMENT.COMMENT_USER_NAME]"
+          },
+          "timestamp": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}$",
+            "description": "When the comment was added [STUDY_COMMENT.COMMENT_TIMESTAMP]"
+          }
+        },
+        "additionalProperties": false
+      },
+      "minItems": 1
+    },
+    "updates": {
+      "type": "array",
+      "description": "Updates of the study after its first load",
+      "items": {
+        "type": "object",
+        "properties": {
+          "submissionVersion": {
+            "type": "integer",
+            "description": "Version of the submission template used [STUDY_UPDATE.SUBMISSION_VERSION]"
+          },
+          "updateComment": {
+            "type": "string",
+            "description": "Description of the update [STUDY_UPDATE.UPDATE_COMMENT]"
+          },
+          "newFeature": {
+            "type": "boolean",
+            "description": "Whether the update added data [STUDY_UPDATE.NEW_FEATURE]"
+          },
+          "correction": {
+            "type": "boolean",
+            "description": "Whether the update corrected loaded data [STUDY_UPDATE.CORRECTION]"
+          }
+        },
+        "additionalProperties": false
+      },
+      "minItems": 1
+    },
+    "files": {
+      "type": "array",
+      "description": "Files of the submission. Their content is archived with the study, not in this file",
+      "items": {
+        "type": "object",
+        "properties": {
+          "fileName": {
+            "type": "string",
+            "description": "Name of the file [STUDY_FILE.FILE_NAME]"
+          },
+          "fileType": {
+            "type": "string",
+            "description": "Type of file (STUDY_FILE_TYPE_CV) [STUDY_FILE.FILE_TYPE]"
+          },
+          "dateAdded": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}$",
+            "description": "Date the file was added [STUDY_FILE.DATE_ADDED]"
+          },
+          "checksum": {
+            "type": "string",
+            "description": "Checksum of the file, as DGVa stored it [STUDY_FILE.FILE_CHECKSUM]"
+          },
+          "description": {
+            "type": "string",
+            "description": "Description of the file [STUDY_FILE.FILE_DESCRIPTION]"
+          }
+        },
+        "additionalProperties": false
+      },
+      "minItems": 1
+    },
+    "experiments": {
+      "type": "array",
+      "description": "The experiments of the study",
+      "items": {
+        "type": "object",
+        "properties": {
+          "submitterExperimentId": {
+            "type": "integer",
+            "description": "Experiment ID in the submission [DGVA_EXPERIMENT.SUBMITTER_EXPERIMENT_ID]"
+          },
+          "experimentDescriptionId": {
+            "type": "string",
+            "description": "ID of the merged description the experiment belongs to (see experimentDescriptions): the VCFs and VALIDATION_RESULT use it [derived: merged experiment descriptions]"
+          },
+          "experimentType": {
+            "type": "string",
+            "description": "Discovery, Validation or Genotyping [DGVA_EXPERIMENT.EXPERIMENT_TYPE]"
+          },
+          "experimentSite": {
+            "type": "string",
+            "description": "Site where the data was generated [DGVA_EXPERIMENT.EXPERIMENT_SITE]"
+          },
+          "experimentResolution": {
+            "type": "string",
+            "description": "Resolution of the experiment [DGVA_EXPERIMENT.EXPERIMENT_RESOLUTION]"
+          },
+          "sraAccession": {
+            "type": "string",
+            "description": "SRA accession [DGVA_EXPERIMENT.SRA_ACCESSION]"
+          },
+          "methods": {
+            "type": "array",
+            "description": "Methods of the experiment",
+            "items": {
+              "type": "object",
+              "properties": {
+                "methodType": {
+                  "type": "string",
+                  "description": "Type of method (METHOD_TYPE_CV) [DGVA_METHOD.METHOD_TYPE]"
+                },
+                "methodResolution": {
+                  "type": "string",
+                  "description": "Resolution of the method [DGVA_METHOD.METHOD_RESOLUTION]"
+                },
+                "methodDescription": {
+                  "type": "string",
+                  "description": "Description of the method [DGVA_METHOD.METHOD_DESCRIPTION]"
+                }
+              },
+              "additionalProperties": false
+            },
+            "minItems": 1
+          },
+          "analyses": {
+            "type": "array",
+            "description": "Analyses of the experiment",
+            "items": {
+              "type": "object",
+              "properties": {
+                "analysisType": {
+                  "type": "string",
+                  "description": "Type of analysis [DGVA_ANALYSIS.ANALYSIS_TYPE]"
+                },
+                "referenceType": {
+                  "type": "string",
+                  "description": "What the analysis compared with (Assembly, Sample...) [DGVA_ANALYSIS.REFERENCE_TYPE]"
+                },
+                "referenceValue": {
+                  "type": "string",
+                  "description": "The reference itself, as submitted [DGVA_ANALYSIS.REFERENCE_VALUE]"
+                },
+                "analysisDescription": {
+                  "type": "string",
+                  "description": "Description of the analysis [DGVA_ANALYSIS.ANALYSIS_DESCRIPTION]"
+                }
+              },
+              "additionalProperties": false
+            },
+            "minItems": 1
+          },
+          "detections": {
+            "type": "array",
+            "description": "Detection methods of the experiment",
+            "items": {
+              "type": "object",
+              "properties": {
+                "detectionMethod": {
+                  "type": "string",
+                  "description": "Detection method [DGVA_DETECTION.DETECTION_METHOD]"
+                },
+                "detectionDescription": {
+                  "type": "string",
+                  "description": "Description of the detection [DGVA_DETECTION.DETECTION_DESCRIPTION]"
+                }
+              },
+              "additionalProperties": false
+            },
+            "minItems": 1
+          },
+          "platforms": {
+            "type": "array",
+            "description": "Platforms of the experiment",
+            "items": {
+              "type": "object",
+              "properties": {
+                "platformName": {
+                  "type": "string",
+                  "description": "Name of the platform [DGVA_PLATFORM.PLATFORM_NAME]"
+                },
+                "externalLinks": {
+                  "type": "array",
+                  "description": "Links of the platform to external databases",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "database": {
+                        "type": "string",
+                        "description": "Name of the external database [EXTERNAL_LINK.EXTERNAL_DB_NAME]"
+                      },
+                      "identifier": {
+                        "type": "string",
+                        "description": "Identifier in the external database [EXTERNAL_LINK.EXTERNAL_DB_ID]"
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "minItems": 1
+                }
+              },
+              "additionalProperties": false
+            },
+            "minItems": 1
+          },
+          "externalLinks": {
+            "type": "array",
+            "description": "Links of the experiment to external databases",
+            "items": {
+              "type": "object",
+              "properties": {
+                "database": {
+                  "type": "string",
+                  "description": "Name of the external database [EXTERNAL_LINK.EXTERNAL_DB_NAME]"
+                },
+                "identifier": {
+                  "type": "string",
+                  "description": "Identifier in the external database [EXTERNAL_LINK.EXTERNAL_DB_ID]"
+                }
+              },
+              "additionalProperties": false
+            },
+            "minItems": 1
+          },
+          "urls": {
+            "type": "array",
+            "description": "Web pages of the experiment",
+            "items": {
+              "type": "string",
+              "description": "Web page of the experiment [EXPERIMENT_LINK_URL.URL]"
+            },
+            "minItems": 1
+          },
+          "libraries": {
+            "type": "array",
+            "description": "Libraries of the experiment",
+            "items": {
+              "type": "object",
+              "properties": {
+                "libraryAbbreviation": {
+                  "type": "string",
+                  "description": "Abbreviated name of the library [EXPERIMENT_LIBRARY.LIBRARY_ABBREV]"
+                },
+                "identifier": {
+                  "type": "string",
+                  "description": "Identifier of the library in its database [EXPERIMENT_LIBRARY.EXTERNAL_DB_ID]"
+                },
+                "database": {
+                  "type": "string",
+                  "description": "Database of the library [EXPERIMENT_LIBRARY.EXTERNAL_DB_ABBREV_NAME]"
+                }
+              },
+              "additionalProperties": false
+            },
+            "minItems": 1
+          },
+          "linkedExperiments": {
+            "type": "array",
+            "description": "Experiments this experiment is linked to",
+            "items": {
+              "type": "object",
+              "properties": {
+                "submitterExperimentId": {
+                  "type": "integer",
+                  "description": "Submitter experiment ID of the linked experiment [LINKED_EXPERIMENT.LINKED_EXPERIMENT_ID]"
+                },
+                "studyAccession": {
+                  "type": "string",
+                  "description": "Study of the linked experiment [derived: study of the linked experiment]"
+                }
+              },
+              "additionalProperties": false
+            },
+            "minItems": 1
+          },
+          "curations": {
+            "type": "array",
+            "description": "Curation of the experiment",
+            "items": {
+              "type": "object",
+              "properties": {
+                "curatorName": {
+                  "type": "string",
+                  "description": "Person or institution that curated it [EXPERIMENT_CURATION.CURATOR_NAME]"
+                },
+                "curatorEmail": {
+                  "type": "string",
+                  "description": "Email of the curator [EXPERIMENT_CURATION.CURATOR_EMAIL]"
+                },
+                "curatedSetName": {
+                  "type": "string",
+                  "description": "Name of the curated set [EXPERIMENT_CURATION.CURATED_SET_NAME]"
+                },
+                "curatedSetLink": {
+                  "type": "string",
+                  "description": "Link to the curated set [EXPERIMENT_CURATION.CURATED_SET_LINK]"
+                }
+              },
+              "additionalProperties": false
+            },
+            "minItems": 1
+          }
+        },
+        "additionalProperties": false
+      },
+      "minItems": 1
+    },
+    "experimentDescriptions": {
+      "type": "array",
+      "description": "The experiments merged by identical description: one EVA calls analysis per discovery or genotyping description and assembly, and the description ID of VALIDATION_RESULT",
+      "items": {
+        "type": "object",
+        "properties": {
+          "experimentDescriptionId": {
+            "type": "string",
+            "description": "D1, D2... (discovery), V1... (validation), G1... (genotyping) [derived: merged experiment descriptions]"
+          },
+          "experimentType": {
+            "type": "string",
+            "description": "Type of the experiments [derived: merged experiment descriptions]"
+          },
+          "description": {
+            "type": "string",
+            "description": "Method type; analysis type; detection method; platforms [derived: merged experiment descriptions]"
+          },
+          "submitterExperimentIds": {
+            "type": "array",
+            "description": "The merged experiments",
+            "items": {
+              "type": "integer",
+              "description": "Submitter experiment ID [derived: merged experiment descriptions]"
+            },
+            "minItems": 1
+          }
+        },
+        "additionalProperties": false
+      },
+      "minItems": 1
+    },
+    "samplesets": {
+      "type": "array",
+      "description": "The samplesets of the study",
+      "items": {
+        "type": "object",
+        "properties": {
+          "submitterSamplesetId": {
+            "type": "string",
+            "description": "Sampleset ID in the submission; the name of its pseudo-sample in the VCFs [DGVA_SAMPLESET.SUBMITTER_SAMPLESET_ID]"
+          },
+          "samplesetName": {
+            "type": "string",
+            "description": "Name of the sampleset [DGVA_SAMPLESET.SAMPLESET_NAME]"
+          },
+          "samplesetSize": {
+            "type": "integer",
+            "description": "Number of samples in the set [DGVA_SAMPLESET.SAMPLESET_SIZE]"
+          },
+          "samplesetType": {
+            "type": "string",
+            "description": "Type of sampleset (Control...) [DGVA_SAMPLESET.SAMPLESET_TYPE]"
+          },
+          "samplesetSex": {
+            "type": "string",
+            "description": "Sex of the samples [DGVA_SAMPLESET.SAMPLESET_SEX]"
+          },
+          "samplesetPopulation": {
+            "type": "string",
+            "description": "Population of the samples [DGVA_SAMPLESET.SAMPLESET_POPULATION]"
+          },
+          "samplesetDescription": {
+            "type": "string",
+            "description": "Description of the sampleset [DGVA_SAMPLESET.SAMPLESET_DESCRIPTION]"
+          },
+          "taxonomyIds": {
+            "type": "array",
+            "description": "Organisms of the sampleset",
+            "items": {
+              "type": "integer",
+              "description": "NCBI taxonomy ID [SAMPLESET_ORGANISM.SAMPLESET_TAXONOMY_ID]"
+            },
+            "minItems": 1
+          },
+          "phenotypes": {
+            "type": "array",
+            "description": "Phenotype terms (PHENOTYPE_CV)",
+            "items": {
+              "type": "object",
+              "properties": {
+                "database": {
+                  "type": "string",
+                  "description": "Ontology or database of the term (HP, OMIM, MeSH...) [SAMPLESET_PHENOTYPE.PHENOTYPE_CV_ID]"
+                },
+                "identifier": {
+                  "type": "string",
+                  "description": "Identifier of the term [PHENOTYPE_CV.PHENOTYPE_DATABASE_ID]"
+                }
+              },
+              "additionalProperties": false
+            },
+            "minItems": 1
+          },
+          "phenotypeDescriptions": {
+            "type": "array",
+            "description": "Free-text phenotypes",
+            "items": {
+              "type": "string",
+              "description": "Free-text phenotype [SAMPLESET_PHENO_DESCRIPTION.SAMPLESET_PHENO_DESCRIPTION]"
+            },
+            "minItems": 1
+          },
+          "externalLinks": {
+            "type": "array",
+            "description": "Links of the sampleset to external databases",
+            "items": {
+              "type": "object",
+              "properties": {
+                "database": {
+                  "type": "string",
+                  "description": "Name of the external database [EXTERNAL_LINK.EXTERNAL_DB_NAME]"
+                },
+                "identifier": {
+                  "type": "string",
+                  "description": "Identifier in the external database [EXTERNAL_LINK.EXTERNAL_DB_ID]"
+                }
+              },
+              "additionalProperties": false
+            },
+            "minItems": 1
+          }
+        },
+        "additionalProperties": false
+      },
+      "minItems": 1
+    },
+    "samples": {
+      "type": "array",
+      "description": "The samples of the study",
+      "items": {
+        "type": "object",
+        "properties": {
+          "submitterSampleId": {
+            "type": "string",
+            "description": "Sample ID in the submission; its name in the VCFs [DGVA_SAMPLE.SUBMITTER_SAMPLE_ID]"
+          },
+          "biosampleAccession": {
+            "type": "string",
+            "description": "BioSample accession [DGVA_SAMPLE.BIOSAMPLE_ACCESSION]"
+          },
+          "cellType": {
+            "type": "string",
+            "description": "Cell type [DGVA_SAMPLE.SAMPLE_CELL_TYPE]"
+          },
+          "cancer": {
+            "type": "string",
+            "description": "Whether the sample is tumour-derived, as submitted [DGVA_SAMPLE.SAMPLE_CANCER]"
+          },
+          "karyotype": {
+            "type": "string",
+            "description": "Karyotype of the sample [DGVA_SAMPLE.SAMPLE_KARYOTYPE]"
+          },
+          "submitterSamplesetIds": {
+            "type": "array",
+            "description": "Samplesets the sample belongs to",
+            "items": {
+              "type": "string",
+              "description": "Submitter sampleset ID [SAMPLE_SAMPLESET.SAMPLESET_ID]"
+            },
+            "minItems": 1
+          },
+          "externalLinks": {
+            "type": "array",
+            "description": "Links of the sample to external databases",
+            "items": {
+              "type": "object",
+              "properties": {
+                "database": {
+                  "type": "string",
+                  "description": "Name of the external database [EXTERNAL_LINK.EXTERNAL_DB_NAME]"
+                },
+                "identifier": {
+                  "type": "string",
+                  "description": "Identifier in the external database [EXTERNAL_LINK.EXTERNAL_DB_ID]"
+                }
+              },
+              "additionalProperties": false
+            },
+            "minItems": 1
+          }
+        },
+        "additionalProperties": false
+      },
+      "minItems": 1
+    },
+    "subjects": {
+      "type": "array",
+      "description": "The subjects (individuals) the samples were taken from",
+      "items": {
+        "type": "object",
+        "properties": {
+          "submitterSubjectId": {
+            "type": "string",
+            "description": "Subject ID in the submission [DGVA_SUBJECT.SUBMITTER_SUBJECT_ID]"
+          },
+          "taxonomyId": {
+            "type": "integer",
+            "description": "NCBI taxonomy ID [DGVA_SUBJECT.SUBJECT_TAXONOMY_ID]"
+          },
+          "sex": {
+            "type": "string",
+            "description": "Sex of the subject [DGVA_SUBJECT.SUBJECT_SEX]"
+          },
+          "karyotype": {
+            "type": "string",
+            "description": "Karyotype of the subject [DGVA_SUBJECT.SUBJECT_KARYOTYPE]"
+          },
+          "population": {
+            "type": "string",
+            "description": "Population of the subject [DGVA_SUBJECT.SUBJECT_POPULATION]"
+          },
+          "age": {
+            "type": "string",
+            "description": "Age of the subject, as submitted [DGVA_SUBJECT.SUBJECT_AGE]"
+          },
+          "ageUnits": {
+            "type": "string",
+            "description": "Unit of the age [DGVA_SUBJECT.SUBJECT_AGE_UNITS]"
+          },
+          "submitterSampleIds": {
+            "type": "array",
+            "description": "Samples taken from the subject",
+            "items": {
+              "type": "string",
+              "description": "Submitter sample ID [SUBJECT_SAMPLE.SAMPLE_ID]"
+            },
+            "minItems": 1
+          },
+          "collections": {
+            "type": "array",
+            "description": "Collections the subject comes from",
+            "items": {
+              "type": "string",
+              "description": "Name of the collection [SUBJECT_COLLECTION.SUBJECT_COLLECTION_NAME]"
+            },
+            "minItems": 1
+          },
+          "familyRelationships": {
+            "type": "array",
+            "description": "Relatives of the subject in the study",
+            "items": {
+              "type": "object",
+              "properties": {
+                "relationship": {
+                  "type": "string",
+                  "description": "Relationship (FAMILY_RELATIONSHIP_CV) [SUBJECT_FAMILY_RELATIONSHIP.FAMILY_RELATIONSHIP]"
+                },
+                "relatedSubmitterSubjectId": {
+                  "type": "string",
+                  "description": "Submitter subject ID of the relative [SUBJECT_FAMILY_RELATIONSHIP.RELATED_SUBJECT_ID]"
+                }
+              },
+              "additionalProperties": false
+            },
+            "minItems": 1
+          },
+          "phenotypes": {
+            "type": "array",
+            "description": "Phenotype terms (PHENOTYPE_CV)",
+            "items": {
+              "type": "object",
+              "properties": {
+                "database": {
+                  "type": "string",
+                  "description": "Ontology or database of the term (HP, OMIM, MeSH...) [SUBJECT_PHENOTYPE.PHENOTYPE_CV_ID]"
+                },
+                "identifier": {
+                  "type": "string",
+                  "description": "Identifier of the term [PHENOTYPE_CV.PHENOTYPE_DATABASE_ID]"
+                }
+              },
+              "additionalProperties": false
+            },
+            "minItems": 1
+          },
+          "phenotypeDescriptions": {
+            "type": "array",
+            "description": "Free-text phenotypes",
+            "items": {
+              "type": "string",
+              "description": "Free-text phenotype [SUBJECT_PHENOTYPE_DESCRIPTION.PHENOTYPE_DESCRIPTION]"
+            },
+            "minItems": 1
+          },
+          "externalLinks": {
+            "type": "array",
+            "description": "Links of the subject to external databases",
+            "items": {
+              "type": "object",
+              "properties": {
+                "database": {
+                  "type": "string",
+                  "description": "Name of the external database [EXTERNAL_LINK.EXTERNAL_DB_NAME]"
+                },
+                "identifier": {
+                  "type": "string",
+                  "description": "Identifier in the external database [EXTERNAL_LINK.EXTERNAL_DB_ID]"
+                }
+              },
+              "additionalProperties": false
+            },
+            "minItems": 1
+          }
+        },
+        "additionalProperties": false
+      },
+      "minItems": 1
+    },
+    "pseudoSamples": {
+      "type": "array",
+      "description": "VCF sample columns that are not DGVa samples: one per sampleset whose calls have no sample, and one for calls with neither",
+      "items": {
+        "type": "object",
+        "properties": {
+          "vcfSampleName": {
+            "type": "string",
+            "description": "Name of the sample column [extract: <study>.samples.tsv]"
+          },
+          "sampleType": {
+            "type": "string",
+            "description": "sampleset or unspecified [extract: <study>.samples.tsv]"
+          },
+          "submitterSamplesetId": {
+            "type": "string",
+            "description": "The sampleset it stands for [extract: <study>.samples.tsv]"
+          },
+          "calls": {
+            "type": "integer",
+            "description": "Number of calls written for it [extract: <study>.samples.tsv]"
+          }
+        },
+        "additionalProperties": false
+      },
+      "minItems": 1
+    },
+    "regionAssertionMethods": {
+      "type": "array",
+      "description": "The submission's own numbering of its assertion methods, so that an Exchange XML can be rebuilt",
+      "items": {
+        "type": "object",
+        "properties": {
+          "exchangeAssertionMethodId": {
+            "type": "integer",
+            "description": "ID of the method in the submission [VARIANT_REGION.EXCHANGE_ASSERTION_METHOD_ID]"
+          },
+          "assertionMethod": {
+            "type": "string",
+            "description": "The method (VCF REGION_ASSERTION_METHOD) [VAR_REG_ASSERT_METHOD.ASSERTION_METHOD]"
+          },
+          "regions": {
+            "type": "integer",
+            "description": "Number of regions with it [derived: count of regions]"
+          }
+        },
+        "additionalProperties": false
+      },
+      "minItems": 1
+    },
+    "variantLoadDates": {
+      "type": "array",
+      "description": "The days variants of the study were loaded",
+      "items": {
+        "type": "object",
+        "properties": {
+          "loadDate": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "Day of the load [VARIANT_STUDY.CREATED_DATE]"
+          },
+          "recordType": {
+            "type": "string",
+            "description": "region or call [derived: load counts]"
+          },
+          "variants": {
+            "type": "integer",
+            "description": "Number of variants loaded that day [derived: count of variants]"
+          }
+        },
+        "additionalProperties": false
+      },
+      "minItems": 1
+    },
+    "variantsNotInVcf": {
+      "type": "array",
+      "description": "Variants of the study that are in no VCF",
+      "items": {
+        "type": "object",
+        "properties": {
+          "accession": {
+            "type": "string",
+            "description": "Accession of the variant [VARIANT_STUDY.VARIANT_ACCESSION]"
+          },
+          "recordType": {
+            "type": "string",
+            "description": "region or call [derived: side list]"
+          },
+          "reason": {
+            "type": "string",
+            "description": "withdrawn, no_placement, remapped_only (its placements are DGVa remappings) or no_position_only (submitted without a position) [derived: side list]"
+          },
+          "withdrawalReason": {
+            "type": "string",
+            "description": "Why the variant was withdrawn [VARIANT_WITHDRAWN.WITHDRAWAL_REASON]"
+          },
+          "withdrawnByStudy": {
+            "type": "string",
+            "description": "Study that withdrew it [VARIANT_WITHDRAWN.STUDY_ACCESSION]"
+          },
+          "placements": {
+            "type": "integer",
+            "description": "Number of placements [derived: side list]"
+          },
+          "remappedPlacements": {
+            "type": "integer",
+            "description": "Number of remapped placements [derived: side list]"
+          },
+          "noPositionPlacements": {
+            "type": "integer",
+            "description": "Number of placements with no position [derived: side list]"
+          }
+        },
+        "additionalProperties": false
+      },
+      "minItems": 1
+    },
+    "placementsNotInVcf": {
+      "type": "array",
+      "description": "Submitted placements of variants in the VCFs that were not written (the side lists of `extract`)",
+      "items": {
+        "type": "object",
+        "properties": {
+          "accession": {
+            "type": "string",
+            "description": "Accession of the variant [extract: <study>_<assembly>.side_list.tsv]"
+          },
+          "recordType": {
+            "type": "string",
+            "description": "region or call [extract: <study>_<assembly>.side_list.tsv]"
+          },
+          "assembly": {
+            "type": "string",
+            "description": "Assembly of the placement [extract: <study>_<assembly>.side_list.tsv]"
+          },
+          "placementId": {
+            "type": "integer",
+            "description": "DGVa placement ID [extract: <study>_<assembly>.side_list.tsv]"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why it was not written (see docs/edge-cases.md) [extract: <study>_<assembly>.side_list.tsv]"
+          },
+          "detail": {
+            "type": "string",
+            "description": "Details [extract: <study>_<assembly>.side_list.tsv]"
+          }
+        },
+        "additionalProperties": false
+      },
+      "minItems": 1
+    },
+    "submittedFilesNotRecovered": {
+      "type": "array",
+      "description": "Submitted files that hold data DGVa did not load and that is not recovered (plan step 1, item 7)",
+      "items": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Path in the DGVa submission archive [etc: submitted_files_not_recovered.yaml]"
+          },
+          "content": {
+            "type": "string",
+            "description": "What the file holds that is not in the VCFs [etc: submitted_files_not_recovered.yaml]"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why it is not recovered [etc: submitted_files_not_recovered.yaml]"
+          }
+        },
+        "additionalProperties": false
+      },
+      "minItems": 1
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "studyAccession",
+    "study"
+  ],
+  "additionalProperties": false
+}

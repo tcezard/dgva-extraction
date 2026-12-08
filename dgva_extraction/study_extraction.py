@@ -6,6 +6,7 @@ The files are:
   several;
 - <...>.<sample>.calls.vcf instead, one per sample, when the calls have samples (dgva_extraction.sample_routing
   decides).
+A file part (".remapped" for the remappings files) goes before the kind: <...>.remapped.calls.vcf.
 
 A writer is created when its first record comes. One refused record fails the study: no VCF is written.
 """
@@ -36,13 +37,18 @@ def write_experiment_descriptions(path, descriptions):
 
 
 class StudyExtraction:
-    def __init__(self, study, assembly, output_dir, genome, source):
+    def __init__(self, study, assembly, output_dir, genome, source, file_part='', meta_lines=(), study_files=True):
+        """`file_part` goes before the kind in every VCF name, `meta_lines` in every VCF header; `study_files`
+        writes the study's samples and experiment descriptions."""
         self.study = study
         self.assembly = assembly
         self.output_dir = output_dir
         self.prefix = os.path.join(output_dir, f'{study}_{assembly}')
         self.genome = genome
         self.source = source
+        self.file_part = file_part
+        self.meta_lines = list(meta_lines)
+        self.study_files = study_files
         self.builder = VcfLineBuilder(genome)
         # One open-file pool for every writer: a study can have thousands of per-sample VCFs.
         self.pool = HandlePool.for_system()
@@ -54,20 +60,25 @@ class StudyExtraction:
 
     def run(self, reader):
         """Read and write every record; returns the exit status (1 when a record was refused)."""
+        self.write_records(reader)
+        return self.finish(placement_method_unknown=bool(reader.counts['null_method_placements']))
+
+    def write_records(self, reader):
+        """Read every record and write it to its temporary VCF; `finish` then writes the VCFs."""
         records = reader.records()
         self.calling_descriptions = reader.descriptions.calling_descriptions(self.study)
-        write_experiment_descriptions(os.path.join(self.output_dir, f'{self.study}.experiment_descriptions.tsv'),
-                                      reader.descriptions)
         self.samples_of = {sample.name: sample for sample in reader.study_samples.samples}
-        write_rows(os.path.join(self.output_dir, f'{self.study}.samples.tsv'), VcfSample.COLUMNS,
-                   [sample.row() for sample in reader.study_samples.samples])
+        if self.study_files:
+            write_experiment_descriptions(os.path.join(self.output_dir, f'{self.study}.experiment_descriptions.tsv'),
+                                          reader.descriptions)
+            write_rows(os.path.join(self.output_dir, f'{self.study}.samples.tsv'), VcfSample.COLUMNS,
+                       [sample.row() for sample in reader.study_samples.samples])
         self.router = SampleRouter(reader.study_samples, PloidyMap.load(), reader.taxonomy_id, self.genome)
         for record in records:
             if record.kind.value == 'region':
                 self.writer_for(record).write(record)
             else:
                 self.write_call(record)
-        return self.finish(placement_method_unknown=bool(reader.counts['null_method_placements']))
 
     def write_call(self, record):
         """A call goes to its description's VCF, or to one per sample; one that can't be split is refused."""
@@ -82,7 +93,8 @@ class StudyExtraction:
 
     def writer_for(self, record, sample=None):
         if record.kind.value == 'region':
-            return self.writers.get(REGIONS) or self._new_writer(REGIONS, f'{self.prefix}.regions.vcf', 'regions')
+            return self.writers.get(REGIONS) or self._new_writer(REGIONS, f'{self.prefix}{self.file_part}.regions.vcf',
+                                                                     'regions')
         description = record.experiment_description
         if description not in self.calling_descriptions:
             raise ExtractionError(f'{record.accession}: description {description} is not one of the study\'s '
@@ -98,14 +110,14 @@ class StudyExtraction:
             extra_meta += [('DGVa_sample', sample), ('DGVa_sample_type', self.samples_of[sample].sample_type)]
             line_builder = VcfLineBuilder(self.genome, self.builder.key_table, self.builder.alleles, samples=[sample])
         if label not in self.writers:
-            self._new_writer(label, f'{path}.calls.vcf', 'calls', extra_meta, line_builder)
+            self._new_writer(label, f'{path}{self.file_part}.calls.vcf', 'calls', extra_meta, line_builder)
         return self.writers[label]
 
     def _new_writer(self, label, path, kind, extra_meta=(), line_builder=None):
         self.writers[label] = StudyVcfWriter(
             path, line_builder or self.builder, reference_name=self.assembly,
             meta_lines=[('DGVa_study', self.study), ('DGVa_assembly', self.assembly), ('DGVa_records', kind),
-                        *extra_meta],
+                        *self.meta_lines, *extra_meta],
             source=self.source, handle_pool=self.pool)
         return self.writers[label]
 

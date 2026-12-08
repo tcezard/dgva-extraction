@@ -100,6 +100,11 @@ FIELDS = (
     Field('placement_rank', 'PLACEMENT_RANK', as_is),
     Field('cytoband', 'CYTOBAND', as_is),
     Field('alt_status', 'PLACEMENT_ALT_STATUS', as_is),
+    # Remapped placements only (the remappings files, decision D3): no submitted placement has them.
+    Field('remap_score', 'REMAP_SCORE', number('remap score')),
+    Field('remap_alignment_pass', 'REMAP_ALIGNMENT_PASS', as_is),
+    Field('remapped_to_different_chromosome', 'REMAPPED_TO_DIFFERENT_CHROMOSOME', flag_one('remap_diff_chr')),
+    Field('remap_best_within_cluster', 'REMAP_BEST_WITHIN_CLUSTER', flag_one('remap_best_within_cluster')),
     Field('submitter_variant_id', 'SUBMITTER_VARIANT_ID', text),
     Field('variant_description', 'DESCRIPTION', text, plural='descriptions'),
     Field('submitted_length', 'SUBMITTED_VARIANT_LENGTH', integer('submitted length (insertion_length)'),

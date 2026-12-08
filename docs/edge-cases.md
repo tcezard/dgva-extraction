@@ -31,7 +31,7 @@ How the code treats a case today:
 | `sequence_not_allele` | An ALT sequence with characters other than A, C, G, T, N | A guard since ticket 18: submitted sequences that aren't bases go to `SUBMITTED_SEQUENCE` (`estd22`'s `-`, `nstd124`'s `(poly:t)n`) | Look at the case |
 | `alt_equals_ref` | An ALT sequence equal to the reference | A guard since ticket 18: a submitted sequence equal to the reference is a deletion's deleted bases, written as such (decided 2026-12-04) | Look at the case |
 | `imprecise_with_sequence` | A sequence-resolved allele with non-zero confidence intervals | A guard since ticket 18: an imprecise deletion keeps `<DEL>` and its sequence goes to `SUBMITTED_SEQUENCE` (decided 2026-12-04) | Look at the case |
-| `unknown_chromosome` | A chromosome or contig name that matches neither the FASTA nor the assembly report | Not seen yet with a full FASTA. Includes `Submitted artifact` placements on unplaced contigs (45,964), whose names are untested. | The assembly FASTA and report for each assembly (pipeline, plan step 5.1); check contig names on an artifact study |
+| `unknown_chromosome` | A chromosome or contig name that matches neither the FASTA nor the assembly report | Placements on `NT_` scaffolds, which the assembly report doesn't list (it lists the chromosomes' `NC_` and the unplaced and patch `NT_`/`NW_` sequences, not the scaffolds a chromosome is built from): `nstd2` on NCBI36 (56 regions, 157 calls; the study fails), and remapped placements of `nstd35` (GRCh38 522, GRCh38.p2 1,796) and `nstd37` (NCBI36 20). Two GRCh37.p13 patch contigs (`NW_003871103.2`, `NW_004070864.1`) are missing from the GRCh37.p13 reference too (`nstd35`, 4 remapped records). Includes `Submitted artifact` placements on unplaced contigs (45,964), whose names are untested. | Open: place a scaffold's position on its chromosome (scaffold offsets, e.g. NCBI's AGP files), or leave those placements on the side list. Check contig names on an artifact study |
 | `outside_contig` | A position beyond the end of its sequence | Not seen yet. Possible with the GRCh37.p9/p13 naming mix-up. | Check against the right assembly version |
 | `invalid_coordinates` | End before start (not an insertion), or start below 1 | Not seen yet | Look at the case |
 | `invalid_confidence_interval` | A confidence interval that does not contain 0 | Not seen yet | Look at the case |
@@ -156,7 +156,9 @@ section 1d. Not run on NCBI35/36: see section 1e.
 | `merged_breakpoint` | The second breakpoint of an inversion or CNV given as two single-base placements on one chromosome: written as the end of the record of the first | 140 variants in `nstd133` | Nothing: listed so that the merge is visible |
 | `reference_allele_call` | An STR call that is its region's reference allele, `[ATT]8 (ref)`. As in the submitter's lobSTR VCFs, the reference count is not an ALT allele: the region writes it as `REFERENCE_REPEAT_COUNT` and leaves it out of its `<CNV:TR>` alleles (decided 2026-12-04, ticket 18). dbVar's GVF writes these calls as ordinary calls, told apart only by the alias (`chr11_32049_ref`) | `nstd128`: 1,328,521 calls, one per region | Nothing |
 | `reference_allele_only` | An STR region whose only repeat count is the reference one: no variant allele | `nstd128`: not counted yet | Nothing |
-| (study side list) `withdrawn`, `remapped_only`, `no_position_only`, `no_placement` | Variants in no VCF | 101,575 withdrawn; 976 remapped-only (`nstd35`); 751 with no position only; 112 with no placement (`estd180`, `nstd83`) | Nothing: the DGVa JSON lists them (sprint 4). The remapped placements go to the remappings file (D3). |
+| (study side list) `withdrawn`, `remapped_only`, `no_position_only`, `no_placement` | Variants in no VCF | 101,575 withdrawn; 976 remapped-only (`nstd35`); 751 with no position only; 112 with no placement (`estd180`, `nstd83`) | Nothing: the DGVa JSON lists them. Their remapped placements are in the remappings files (`docs/remappings.md`). |
+| (remappings side list) `remap_failed` | A `Remap failed` placement: a remapping that gave no position, with its failure code (`Expanded`, `LowCov`, `NoAlign`, `IDNotInAssembly`, `Other`) | 179,821 placements in the whole database (plan step 1.4) | Nothing: listed on the side list of the target assembly's remappings file |
+| (remappings side list) `refseq_copy` | A remapped (or `Remap failed`) placement stored a second time under the RefSeq accession of an assembly, identical in every value to one under its GenBank accession: kept once, under the GenBank accession | 147,202 placements in 72 study-assemblies (GRCh38.p2, GRCh37.p13; plan step 1.4) | Nothing |
 
 ## 4. Not read: silent losses until they are added
 
@@ -210,22 +212,22 @@ Needs `VARIANT_CALL_EXPERIMENT` (one experiment per call), `VARIANT_CALL_VALIDAT
 ### 4b3. Metadata JSON: what eva-sub-cli can't hold (sprint 4, ticket 19, 2026-12-04)
 
 `dgva-extraction metadata` writes `<study>.metadata_losses.tsv` (study, section, item, detail) next to
-`submission_metadata.json`. These are the inputs for the DGVa JSON of ticket 21. Rules: `docs/vcf-representation.md`, "Metadata
-JSON".
+`submission_metadata.json`. The DGVa JSON (`docs/dgva-json.md`) keeps the values these losses refer to, as
+submitted. Rules: `docs/vcf-representation.md`, "Metadata JSON".
 
-| Case | Studies | What the metadata does | Ticket 21 |
+| Case | Studies | What the metadata does | DGVa JSON (ticket 21) |
 |---|---|---|---|
-| No contact at all | `estd235` | `metadata` fails (`MetadataError`) | Needs a contact, or a placeholder agreed with the EVA team |
-| Contacts without a last name, email or affiliation | 15 (`nstd37`, `nstd75`, `nstd102` have no contact with both a last name and an email) | Kept, with empty names and affiliations ("partial contacts"); a missing email becomes `noreply@example.com`, which the schema's email format requires; listed | Keep the DGVa contacts as they are |
-| Email that isn't an address | 3 (`GLESSNER.chop.edu`) | `noreply@example.com`; listed | Keep the submitted value |
-| Several study organisms | `estd118`, `nstd115`, `nstd144`, `nstd8`, `nstd82`, `nstd19` | One project `taxId`: the assemblies' shared taxonomy, or the one with the most VCF files; listed | All organisms |
-| Study type and its description | all | Written in the project description only | The study type |
-| Hold date | all (all past) | Not written | The original hold date |
-| `experimentType` of methods with no fitting term (qPCR, PCR, MLPA, FISH, optical mapping…) and of mixed methods | many | `Curation`; listed. The method is in the analysis description | The DGVa method, analysis and detection method |
+| No contact at all | `estd235` | `metadata` fails (`MetadataError`) | Still open for eva-sub-cli. The DGVa JSON has no `contacts` (none in the database) |
+| Contacts without a last name, email or affiliation | 15 (`nstd37`, `nstd75`, `nstd102` have no contact with both a last name and an email) | Kept, with empty names and affiliations ("partial contacts"); a missing email becomes `noreply@example.com`, which the schema's email format requires; listed | Done: `contacts`, as submitted |
+| Email that isn't an address | 3 (`GLESSNER.chop.edu`) | `noreply@example.com`; listed | Done: `contacts[].email`, as submitted |
+| Several study organisms | `estd118`, `nstd115`, `nstd144`, `nstd8`, `nstd82`, `nstd19` | One project `taxId`: the assemblies' shared taxonomy, or the one with the most VCF files; listed | Done: `study.organisms` |
+| Study type and its description | all | Written in the project description only | Done: `study.studyType`, `study.studyTypeDescription` |
+| Hold date | all (all past) | Not written | Done: `study.holdDate` |
+| `experimentType` of methods with no fitting term (qPCR, PCR, MLPA, FISH, optical mapping…) and of mixed methods | many | `Curation`; listed. The method is in the analysis description | Done: `experiments[].methods`, `analyses`, `detections` |
 | Regions analysis `experimentType` | all | `Curation`; listed | — |
-| Subject phenotypes (`SUBJECT_PHENOTYPE`) | studies with phenotypes | Not written; listed | The subject phenotypes |
-| DGVa samples in no VCF (no calls) | e.g. `nstd133` | Not written; listed | The samples |
-| RefSeq-only assemblies (section 1e) | 101 studies | Their VCFs are left out of the metadata; listed. A study with only such assemblies fails | Decision deferred |
+| Subject phenotypes (`SUBJECT_PHENOTYPE`) | studies with phenotypes | Not written; listed | Done: `subjects[].phenotypes`, `phenotypeDescriptions` |
+| DGVa samples in no VCF (no calls) | e.g. `nstd133` | Not written; listed | Done: `samples` (every DGVa sample) |
+| RefSeq-only assemblies (section 1e) | 101 studies | Their VCFs are left out of the metadata; listed. A study with only such assemblies fails | Decision deferred (eva-sub-cli). The DGVa JSON doesn't depend on the assembly |
 | Sample with no BioSample found (no `BioSD` link, Coriell ID not found or ambiguous) | most | A new `bioSampleObject`, ERC000011 `collection date` and `geographic location` set to `not provided` | — |
 
 ### 4c. Variant annotations: done (sprint 4, ticket 20, 2026-12-04)

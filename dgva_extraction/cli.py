@@ -13,12 +13,13 @@ import time
 
 from ebi_eva_common_pyutils.logger import logging_config as log_cfg
 
-from dgva_extraction import __version__, check_queries
+from dgva_extraction import __version__, check_queries, dgva_json
 from dgva_extraction.config import database_config, load_config
 from dgva_extraction.database_connection import DgvaDatabase
 from dgva_extraction.vcf_definitions import SymbolicAlleles
 from dgva_extraction.study_reader import StudyReader, study_side_list, write_side_list
 from dgva_extraction.biosample_lookup import BioSampleLookup
+from dgva_extraction.remappings import RemappingExtraction
 from dgva_extraction.study_extraction import StudyExtraction
 from dgva_extraction.report_helpers import write_rows
 from dgva_extraction.submission_metadata import Assembly, Loss, MetadataBuilder, MetadataError, RefSeqOnlyAssembly, \
@@ -214,6 +215,38 @@ def metadata(args):
     return 0
 
 
+def write_dgva_json(args):
+    """Write the DGVa JSON of a study (dgva_json): its DGVa metadata as submitted, and what its VCFs can't hold."""
+    with connect(args) as database:
+        rows = dgva_json.read_rows(database, args.study)
+        rows.update(dgva_json.extra_rows(database, args.study, args.extraction_dir, rows))
+    document = dgva_json.build(args.study, rows)
+    dgva_json.validate(document)
+    os.makedirs(args.output_dir, exist_ok=True)
+    path = os.path.join(args.output_dir, f'{args.study}.dgva.json')
+    dgva_json.write(path, document)
+    counts = dgva_json.section_counts(rows)
+    write_rows(os.path.join(args.output_dir, f'{args.study}.dgva_json_sections.tsv'), ['section', 'rows'],
+               [{'section': section, 'rows': count} for section, count in counts])
+    filled = [section for section, count in counts if count and '.' not in section]
+    print(f'{args.study}: DGVa JSON with {len(filled)} sections ({", ".join(filled)}), valid against schema '
+          f'{dgva_json.SCHEMA_VERSION}. Written to {path}')
+    return 0
+
+
+def remappings(args):
+    """Write the remappings files of a study (remappings): DGVa's remapped placements, one VCF per target assembly,
+    never submitted (decision D3)."""
+    os.makedirs(args.output_dir, exist_ok=True)
+    extraction = RemappingExtraction(args.study, args.output_dir,
+                                     lambda assembly: reference_files(args.reference_dir, assembly),
+                                     source=f'dgva-extraction {__version__}')
+    with connect(args) as database:
+        status = extraction.run(database)
+    print(extraction.summary())
+    return status
+
+
 def build_parser():
     parser = argparse.ArgumentParser(prog='dgva-extraction', description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -268,12 +301,26 @@ def build_parser():
                          help='Answers of the BioSamples lookups of Coriell IDs, reused between runs')
     command.add_argument('--no-biosamples-lookup', action='store_true',
                          help='Don\'t query BioSamples: Coriell samples get a new bioSampleObject')
+
+    command = commands.add_parser('dgva-json', help='Write the DGVa JSON of one study: every DGVa metadata value as '
+                                                    'submitted, and what its VCFs can\'t hold')
+    command.add_argument('--study', required=True)
+    command.add_argument('--extraction-dir', required=True,
+                         help='Where extract wrote the study\'s VCFs, samples and side lists')
+    command.add_argument('--output-dir', required=True)
+
+    command = commands.add_parser('remappings', help='Write the remappings files of one study: DGVa\'s remapped '
+                                                     'placements, one VCF per target assembly, never submitted')
+    command.add_argument('--study', required=True)
+    command.add_argument('--reference-dir', required=True,
+                         help='Holds <assembly>/ with the FASTA and *_assembly_report.txt of each target assembly')
+    command.add_argument('--output-dir', required=True)
     return parser
 
 
 COMMANDS = {'check-privileges': check_privileges, 'list-studies': list_studies, 'check-types': check_types,
             'side-list': side_list, 'duplicate-placements': duplicate_placements, 'checks': run_checks,
-            'extract': extract, 'metadata': metadata}
+            'extract': extract, 'metadata': metadata, 'dgva-json': write_dgva_json, 'remappings': remappings}
 
 
 def main(argv=None):

@@ -92,6 +92,7 @@ long, descriptive name; no key for a value encoded elsewhere. `etc/vcf_keys.yaml
 | `SUBMITTED_VARIANT_LENGTH` | INFO | 1 | Integer | no | `VARIANT_ATTRIBUTE` `insertion_length`: the submitted length of calls of every type, sign kept | 4 (ticket 20) |
 | `LOG2_RATIO`, `SUPPORT_COUNT`, `LOW_QUALITY` | INFO | 1, 1, 0 | Float, Integer, Flag | no | `VARIANT_ATTRIBUTE` `log2_value`, `support_count`, `is_low_quality` | 4 (ticket 20) |
 | `AC`, `AN` | INFO | A, 1 | Integer | yes | `ALLELE_COUNT`, `ALLELE_NUMBER` (duplicate rows removed) | 4 (ticket 20) |
+| `REMAP_SCORE`, `REMAP_ALIGNMENT_PASS`, `REMAPPED_TO_DIFFERENT_CHROMOSOME`, `REMAP_BEST_WITHIN_CLUSTER` | INFO | 1, 1, 0, 0 | Float, String, Flag, Flag | no | remapped placements only: written in the remappings files, never in a submitted VCF (`docs/remappings.md`) | 5 (ticket 22) |
 | `GT` | FORMAT | 1 | String | yes | zygosity of the call's sample and the species' ploidy (rule 4) | 4 |
 | `CN` | FORMAT | 1 | Float | yes | copy number of the call's sample | 4 |
 

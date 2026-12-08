@@ -33,7 +33,9 @@ def test_reader_queries_with_binds():
     database = FakeDatabase()
     reader = StudyReader(database, 'estd1', 'GCA_1')
     list(reader.records())
-    assert ('study_records', {'study': 'estd1', 'assembly': 'GCA_1'}) in database.calls
+    binds = {'study': 'estd1', 'assembly': 'GCA_1', 'placement_class': 'submitted'}
+    for query in ('study_records', 'multi_placement_variants', 'translocation_regions'):
+        assert (query, binds) in database.calls
 
 
 def test_row_to_record():
