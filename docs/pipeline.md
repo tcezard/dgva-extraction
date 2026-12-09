@@ -1,41 +1,118 @@
 # The pipeline (ticket 23)
 
-A Nextflow pipeline (`nextflow/`) from the DGVa study list to validated eva-sub-cli submission directories, with
+`dgva-extraction run` starts a Nextflow pipeline (`nextflow/`) from the DGVa study list to validated eva-sub-cli submission directories, with
 each study's remappings files and DGVa JSON, and a status record of the run. It calls the `dgva-extraction` commands
 and eva-submission's tools, as convertGVFtoVCF's pipeline does. Nothing is submitted.
 
 ## Running it
 
-```
-nextflow run nextflow/main.nf -profile hpc -params-file dgva_run.yml [-resume]
-```
-
-`dgva_run.yml` holds paths and choices, never credentials: the database account is in the dgva-extraction
-configuration, eva-submission's settings in its own.
-
-```yaml
-study_list: plan/study_list.tsv          # a list-studies output; leave out to run list-studies (whole database, off-hours)
-studies: sample_studies.txt              # one accession per line; leave out for all
-species_group: non-human                 # all, human or non-human
-output_dir: /path/to/run
-dgva_extraction: /path/to/dgva-extraction/.venv/bin/dgva-extraction
-dgva_config: ~/.dgva_extraction_config.yml
-eva_submission_dir: /path/to/eva-submission       # a checkout: bin/genome_downloader.py and eva_submission.steps
-eva_submission_python: /path/to/eva-submission/.venv/bin/python
-eva_submission_config: ~/.submission_config.yml   # genome_downloader.output_directory is where genomes go
-eva_sub_cli_python: /path/to/eva-sub-cli/venv/bin/python
-eva_sub_cli_bin: /path/to/eva-sub-cli/venv/bin    # vcf_validator, vcf_assembly_checker... on its PATH
+```bash
+dgva-extraction run --output-dir /path/to/run_2026-12-10 --studies sample_studies.txt --species-group non-human
+dgva-extraction run --output-dir /path/to/run_2026-12-10 --studies sample_studies.txt --species-group non-human --resume
 ```
 
-Other parameters, with their defaults, are in `nextflow/nextflow.config`: time limits per step, memory, how many steps
-read the database at once (`database_forks`, 2), tries (`max_attempts`, 3), `publish_mode`, `validate`.
+A run takes only what changes from one run to the next; the deployment's settings are in the configuration (below).
+
+| Option | What |
+|---|---|
+| `--output-dir` | the run's directory: outputs, status record, `run_params.yml`, Nextflow's log and trace |
+| `--studies FILE` or `--study ACC` (repeatable) | the studies to run; default every study |
+| `--species-group` | `all` (default), `human` or `non-human` |
+| `--study-list` | a `list-studies` output, to skip listing the studies again (a full scan: off-hours) |
+| `--no-validate` | skip the eva-sub-cli validation |
+| `--resume` | run again what failed or changed, with the same options: after a VPN drop, or to run the light steps (contig names, validation) in the day from outputs the night wrote |
+| `--dry-run` | print the parameters and the Nextflow command; connect and run nothing |
+
+`run` checks the configuration and that the database account cannot write. It writes `run_params.yml` (the
+parameters Nextflow gets, without credentials), then runs `nextflow run nextflow/main.nf` from the output directory.
+Once Nextflow has exited, it writes the status record again, so that steps killed at the very end are in it.
+dgva-extraction is deployed from a checkout, because `run` finds `nextflow/` beside the package.
 
 Until they are released, eva-submission needs branch `allow-refseq-assembly-download` (genome_downloader.py refused
 `GCF_` assemblies), and its ebi-eva-common-pyutils needs branch `refseq-assembly-without-duplicate-contigs` (a `GCF_`
 download got every sequence twice).
 
-`-resume` runs again only what failed or changed: after a VPN drop, or to run the light steps (contig names,
-validation) in the day from outputs the night wrote.
+## Configuration
+
+A deployment is set up once, in the dgva-extraction configuration (`--config`, else `$DGVA_EXTRACTION_CONFIG`, else
+`~/.dgva_extraction_config.yml`), kept outside the repository:
+
+```yaml
+DGVA:                                          # the database (README, "Configuration and logging")
+  host: <database host>
+  port: 1521
+  service_name: <service>
+  user: <SELECT-only account>
+  password: <password>                         # or leave it out and set DGVA_PASSWORD
+pipeline:
+  genomes_dir: /path/to/genomes                # genome_downloader.py -o: <genomes_dir>/<species>/<accession>/
+  biosamples_cache: /path/to/dgva_extraction_biosamples.tsv
+  eva_submission_venv: /path/to/eva-submission/venv   # eva-submission installed with pip
+  eva_sub_cli_venv: /path/to/eva-sub-cli/venv         # eva-sub-cli installed with pip
+  executables:                                 # a path, or a name on the PATH
+    nextflow: /path/to/nextflow                # optional, default: nextflow on the PATH
+    vcf_validator: /path/to/vcf_validator
+    vcf_assembly_checker: /path/to/vcf_assembly_checker
+    biovalidator: /path/to/biovalidator
+  nextflow_config: /path/to/site.config        # optional: the site's Nextflow configuration (below)
+  work_dir: /path/to/scratch/work              # optional, default: <output-dir>/work
+  database_forks: 2                            # optional: at most this many steps read the database at once
+  max_attempts: 3                              # optional: tries per step
+  publish_mode: link                           # optional: link (default) or copy, across file systems
+```
+
+Every step reads the same file: `run` passes its path to them, and they read the database account from it.
+Missing keys, paths that don't exist and unknown keys are reported by name, before anything runs. A virtual
+environment must hold the files its steps run (`bin/python`, and `bin/genome_downloader.py` for eva-submission);
+each executable is resolved to an absolute path, so the steps run the same program on every node.
+
+**The site's Nextflow configuration** (`nextflow_config`) sets the executor, and memory and time per label. Each try
+gets `ext.base_memory` and `ext.base_time` times the attempt number. The pipeline's processes use its labels:
+
+| Process | Labels |
+|---|---|
+| PLAN_RUN, STATUS_RECORD | `short_time`, `small_mem` |
+| LIST_STUDIES | `default_time`, `default_mem` |
+| DOWNLOAD_GENOME | `default_time`, `default_mem`, `datamover` |
+| EXTRACT | `default_time`, `med_mem` |
+| EXTRACT_LARGE (over 1 M submitted placements) | `med_time`, `big_mem` |
+| REMAPPINGS, DGVA_JSON, VALIDATE | `default_time`, `med_mem` |
+| RENAME_CONTIGS, METADATA | `default_time`, `default_mem` |
+
+Every process also has the pipeline's `dgva` label. That label's error strategy replaces the site's generic one
+(`withLabel` settings take precedence): a failure is retried while tries are left, then left in the status record,
+and the run goes on (the site's strategy would end the whole run). Without a site configuration, the steps run
+locally with no memory or time limit.
+
+**eva-submission's configuration** (`$SUBMISSIONCONFIG`) is not needed by the pipeline. When it is set,
+`genome_downloader.py` still reads its `eutils_api_key`, which raises NCBI's rate limit from 3 to 10 requests a
+second.
+
+Software, on every node that runs a step:
+
+| Setting | What | Used by |
+|---|---|---|
+| dgva-extraction | the installation that runs `run` (the `dgva-extraction` beside its Python) | all the steps but RENAME_CONTIGS and VALIDATE |
+| `eva_submission_venv` | eva-submission's virtual environment: `bin/python -m eva_submission.steps.rename_contigs_from_insdc_in_assembly` and `bin/genome_downloader.py` (installed from `bin/` by its `setup.py`) | DOWNLOAD_GENOME, RENAME_CONTIGS |
+| `eva_sub_cli_venv` | eva-sub-cli's virtual environment: `bin/python` runs `nextflow/bin/validate_submission.py` | VALIDATE |
+| `executables` | `nextflow`, `vcf_validator`, `vcf_assembly_checker`, `biovalidator`, as eva-sub-cli names them. VALIDATE links them under those names into a folder first on its `PATH`, where eva-sub-cli looks for them | VALIDATE; `vcf_validator` also REMAPPINGS |
+| `timeout` | GNU coreutils (on macOS, `brew install coreutils`) | `run_step.sh` |
+
+Services the steps reach:
+
+| Service | Step | Setting |
+|---|---|---|
+| DGVa Oracle database | LIST_STUDIES, EXTRACT, REMAPPINGS, DGVA_JSON | the `DGVA` section; the network must reach the host (VPN off-site) |
+| NCBI FTP and eutils | DOWNLOAD_GENOME | `eutils_api_key` in eva-submission's configuration, optional |
+| EVA contig alias (`www.ebi.ac.uk/eva/webservices/contig-alias`) | RENAME_CONTIGS | none; `$CONTING_ALIAS_URL` overrides the URL |
+| BioSamples (`www.ebi.ac.uk/biosamples`) | METADATA | none; answers are kept in `biosamples_cache` |
+
+Files a run writes outside its output directory: the genomes (`genomes_dir`, shared with eva-submission and kept
+between runs), the BioSamples cache (`biosamples_cache`, kept between runs) and the work directory, when `work_dir`
+is set.
+
+**Development.** `nextflow run nextflow/main.nf -params-file params.yml` runs the pipeline without `run`. The params
+are those `run` writes to `run_params.yml`; their defaults are in `nextflow/nextflow.config`.
 
 ## Steps
 
@@ -88,11 +165,11 @@ wait for all of them.
 |---|---|---|---|
 | database | LIST_STUDIES, EXTRACT, REMAPPINGS, DGVA_JSON | `database_forks` (2) | SELECT-only shared database; the large studies run off-hours |
 | network | DOWNLOAD_GENOME | 2 | NCBI FTP and eutils |
-| cpu | RENAME_CONTIGS, VALIDATE | the executor's limit | no database |
+| others | RENAME_CONTIGS, VALIDATE | the executor's limit | no database |
 | one | METADATA | 1 | the shared BioSamples cache |
 
-Each study moves on as soon as its own study-assemblies are done. Large study-assemblies are listed first and get
-`memory.large`.
+Each study moves on as soon as its own study-assemblies are done. Large study-assemblies are listed first and run
+as EXTRACT_LARGE, with the site's `med_time` and `big_mem`.
 
 ## Failures and the status record
 
@@ -103,12 +180,20 @@ Every step runs through `nextflow/bin/run_step.sh`, which writes the step's stat
 - the cause is short and shared by studies failing the same way:
   - `refused: unknown_chromosome` for refused records, from the statistics;
   - `DatabaseError ORA-01652` for an exception, with its database code;
-  - `time limit` when the step ran out of time (`timeout`, so a silent database hang ends);
+  - `time limit` when the step ran out of time, and `out of memory`;
   - otherwise the logged error, without its study and numbers;
 - the detail is this study's (counts, message).
 
-A database or network error (`DPY-1001/4011/6005`, `gaierror`, lost connections, `URLError`) exits 75 and is tried
-again after 2, then 4 minutes, up to `max_attempts`. Other failures are recorded and the run goes on.
+Retries, up to `max_attempts`:
+- a database or network error (`DPY-1001/4011/6005`, `gaierror`, lost connections, `URLError`) exits 75 and is tried
+  again after 2, then 4 minutes;
+- a step out of time or memory is tried again with the more time and memory the site's labels give a later try.
+  `run_step.sh` gives the command the task's time less 10 minutes (`timeout`), so a silent database hang ends and is
+  recorded before the executor kills the task; a task killed by the executor (exit 137, 140, 143) is retried too.
+
+Other failures are recorded and the run goes on. A task that fails on its last try without writing its status row
+(killed by the executor, or failing outside `run_step.sh`) is found in Nextflow's trace
+(`<output_dir>/pipeline_info/trace.tsv`): `killed by the executor (exit N)` or `task failed (exit N)`.
 
 `<output_dir>/status/`:
 
@@ -136,12 +221,16 @@ charged to every study of its assembly; a study the run never reached is **not_s
 
 ## Tested so far
 
-- Unit tests of the plan, step status, status record and genome tables (`tests/test_pipeline.py`), and of the
-  download accession (`tests/test_genome_download.py`).
+- Unit tests of the plan, step status, status record, trace and genome tables (`tests/test_pipeline.py`), of the
+  download accession (`tests/test_genome_download.py`), and of the configuration's pipeline section and `run`
+  (`tests/test_pipeline_run.py`).
 - `nextflow lint`: no error.
-- A local run with stand-ins for the database and network commands. Every step ran and was recorded:
+- A local run through `dgva-extraction run`, with stand-ins for the database and network commands and a copy of the
+  site's Nextflow configuration (executor local). Every step ran and was recorded:
   - a refused extraction, a RefSeq-only study, a study without submitted placements, a failed download charged to
     its study;
-  - a network error retried and then passing.
+  - a network error retried and then passing;
+  - a large study-assembly through EXTRACT_LARGE;
+  - a task killed on every try (SIGKILL), retried, then recorded from the trace.
 
-Not yet run: the real commands (database, NCBI downloads), the VALIDATE step, the `hpc` profile.
+Not yet run: the real commands (database, NCBI downloads), the VALIDATE step, the cluster (SLURM).

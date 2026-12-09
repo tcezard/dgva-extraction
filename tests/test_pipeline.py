@@ -5,7 +5,8 @@ import pytest
 
 from dgva_extraction import cli
 from dgva_extraction.pipeline_plan import RunPlan, read_study_accessions
-from dgva_extraction.pipeline_status import failure_cause, step_status, study_states, write_status_record
+from dgva_extraction.pipeline_status import failure_cause, killed_task_rows, step_status, study_states, \
+    write_status_record
 
 
 def study_row(study, assembly, submitted=0, remapped=0, taxonomy='9606', species='Homo sapiens'):
@@ -112,7 +113,8 @@ def test_a_logged_error_is_the_cause_when_there_is_no_exception():
 
 
 @pytest.mark.parametrize('exit_code, state, cause', [(3, 'not_submittable', 'every assembly is RefSeq-only'),
-                                                     (124, 'failed', 'time limit')])
+                                                     (124, 'failed', 'time limit'),
+                                                     (137, 'failed', 'out of memory')])
 def test_exit_codes_give_the_state(tmp_path, exit_code, state, cause):
     log = tmp_path / 'step.log'
     log.write_text('[2026-Dec-08 09:15:44][dgva_extraction.cli][ERROR] estd9: every assembly is RefSeq-only\n')
@@ -203,3 +205,42 @@ def test_a_failed_download_is_charged_to_the_studies_of_its_assembly(tmp_path):
 def test_a_logged_cause_drops_the_study_and_the_numbers():
     log = '[2026-Dec-08 09:15:44][x][ERROR] nstd2 GCF_000001405.11 failed: 213 record(s) refused; no VCF was written\n'
     assert failure_cause(log)[0] == 'failed: N record(s) refused; no VCF was written'
+
+
+# --- tasks killed by the executor (Nextflow's trace) ---
+
+TRACE_HEADER = 'task_id\tname\ttag\tstatus\texit\n'
+
+
+def test_a_task_killed_on_its_last_try_is_recorded_from_the_trace(tmp_path):
+    trace = tmp_path / 'trace.tsv'
+    trace.write_text(TRACE_HEADER +
+                     '1\tEXTRACT_LARGE (estd219 GCA_1)\testd219 GCA_1\tFAILED\t137\n'
+                     '2\tEXTRACT (estd1 GCA_1)\testd1 GCA_1\tFAILED\t140\n'
+                     '3\tDOWNLOAD_GENOME (GCA_2)\tGCA_2\tFAILED\t143\n'
+                     '4\tEXTRACT_LARGE (estd219 GCA_1)\testd219 GCA_1\tFAILED\t137\n'
+                     '5\tEXTRACT (estd1 GCA_1)\testd1 GCA_1\tCOMPLETED\t0\n'
+                     '6\tMETADATA (estd3)\testd3\tFAILED\t1\n'
+                     '7\tMETADATA (estd9)\testd9\tCOMPLETED\t0\n')
+    rows = [status('estd1', 'extract', assembly='GCA_1'), status('estd9', 'metadata', 'failed', 'MetadataError', '')]
+    killed = killed_task_rows(str(trace), rows)
+    assert [(row['study'], row['assembly'], row['step'], row['cause']) for row in killed] == [
+        ('estd219', 'GCA_1', 'extract', 'killed by the executor (exit 137)'),
+        ('', 'GCA_2', 'download', 'killed by the executor (exit 143)'),
+        ('estd3', '', 'metadata', 'task failed (exit 1)'),
+    ]
+
+
+def test_the_status_record_reads_the_trace_and_can_be_written_again(tmp_path):
+    plan = RunPlan.from_study_list(STUDY_LIST)
+    plan.write(str(tmp_path / 'plan'))
+    trace = tmp_path / 'trace.tsv'
+    trace.write_text(TRACE_HEADER + '1\tDOWNLOAD_GENOME (GCF_000001405.13)\tGCF_000001405.13\tFAILED\t143\n')
+    record = tmp_path / 'record'
+    write_status_record([str(tmp_path / 'plan' / 'status.tsv')], str(record), str(tmp_path / 'plan'), str(trace))
+    first = read_tsv(record / 'status_steps.tsv')
+    assert any(row['step'] == 'remappings' and row['study'] == 'nstd9' and row['cause'].startswith('download: killed')
+               for row in first)
+    # Written again from its own steps table (dgva-extraction run, after Nextflow): nothing is charged twice.
+    write_status_record([str(record / 'status_steps.tsv')], str(record), str(tmp_path / 'plan'), str(trace))
+    assert read_tsv(record / 'status_steps.tsv') == first

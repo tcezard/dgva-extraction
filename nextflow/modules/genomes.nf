@@ -3,7 +3,11 @@
 
 process DOWNLOAD_GENOME {
     tag "${assembly}"
+    label 'dgva'
     label 'network'
+    label 'default_time'
+    label 'default_mem'
+    label 'datamover'
 
     input:
     tuple val(assembly), val(species)
@@ -14,23 +18,22 @@ process DOWNLOAD_GENOME {
 
     script:
     """
-    export SUBMISSIONCONFIG="${params.eva_submission_config}"
     cat > download.sh <<'SCRIPT'
     set -euo pipefail
     accession=\$(${params.dgva_extraction_command} download-accession --assembly "\$1" --species "\$2" \\
         --genomes-dir "\$3" | tail -1)
     echo "Downloading \$accession for \$1"
-    PYTHONPATH="${params.eva_submission_dir}" ${params.eva_submission_python} \\
-        "${params.eva_submission_dir}/bin/genome_downloader.py" -a "\$accession" -s "\$2" --allow_refseq \\
+    "${params.eva_submission_venv}/bin/python" "${params.eva_submission_venv}/bin/genome_downloader.py" \\
+        -a "\$accession" -s "\$2" -o "\$3" --allow_refseq \\
         > downloader.log 2>&1 || { cat downloader.log; exit 1; }
     fasta=\$(grep -o 'FASTA: .*' downloader.log | tail -1 | cut -d' ' -f2)
     report=\$(grep -o 'REPORT: .*' downloader.log | tail -1 | cut -d' ' -f2)
     test -s "\$fasta" && test -s "\$report" || { cat downloader.log; echo "FileNotFoundError: no FASTA or report for \$accession"; exit 1; }
     printf '%s\\t%s\\n' "\$fasta" "\$report" > genome.txt
     SCRIPT
-    DGVA_EXTRACTION="${params.dgva_extraction}" STEP_TIME_LIMIT="${params.time_limit.download}" \\
+    DGVA_EXTRACTION="${params.dgva_extraction}" TASK_MINUTES=${task.time ? task.time.toMinutes() : 0} \\
         run_step.sh download - "${assembly}" ${task.attempt} ${params.max_attempts} - \\
-        bash download.sh "${assembly}" "${species}" "${params.genomes_directory}"
+        bash download.sh "${assembly}" "${species}" "${params.genomes_dir}"
     STATE=\$(cat STATE)
     FASTA=\$(cut -f1 genome.txt 2>/dev/null || true)
     REPORT=\$(cut -f2 genome.txt 2>/dev/null || true)
@@ -39,7 +42,9 @@ process DOWNLOAD_GENOME {
 
 process RENAME_CONTIGS {
     tag "${study} ${assembly}"
-    label 'cpu'
+    label 'dgva'
+    label 'default_time'
+    label 'default_mem'
 
     input:
     tuple val(study), val(assembly), path(extraction, stageAs: 'extraction'), val(fasta), val(report)
@@ -50,9 +55,9 @@ process RENAME_CONTIGS {
 
     script:
     """
-    DGVA_EXTRACTION="${params.dgva_extraction}" STEP_TIME_LIMIT="${params.time_limit.rename_contigs}" \\
+    DGVA_EXTRACTION="${params.dgva_extraction}" TASK_MINUTES=${task.time ? task.time.toMinutes() : 0} \\
         run_step.sh rename_contigs "${study}" "${assembly}" ${task.attempt} ${params.max_attempts} - \\
-        env PYTHONPATH="${params.eva_submission_dir}" ${params.eva_submission_python} \\
+        "${params.eva_submission_venv}/bin/python" \\
         -m eva_submission.steps.rename_contigs_from_insdc_in_assembly --get_contig_from_vcf data \\
         --assembly_accession "${assembly}" --assembly_fasta "${fasta}" --assembly_report "${report}" \\
         --custom_fasta "${study}_${assembly}.renamed.fa" --vcf_files extraction/${study}_${assembly}*.vcf

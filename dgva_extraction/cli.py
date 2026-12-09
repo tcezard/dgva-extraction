@@ -2,6 +2,11 @@
 
 Every command that reads the database runs only with the SELECT-only account: the connection is refused if the
 session holds any write privilege (see dgva_extraction.database_connection).
+
+Production: `run` (docs/pipeline.md) runs the Nextflow pipeline with the configuration's pipeline section. Its steps
+call list-studies, plan-run, download-accession, extract, remappings, dgva-json, metadata, step-status and
+status-record. Exploration of DGVa's content (not part of a conversion):
+  checks, check-types, duplicate-placements, side-list.
 """
 import argparse
 import csv
@@ -15,8 +20,8 @@ import time
 from ebi_eva_common_pyutils.logger import logging_config as log_cfg
 
 from dgva_extraction import __version__, check_queries, dgva_json, genome_download, pipeline_plan, \
-    pipeline_status
-from dgva_extraction.config import database_config, load_config
+    pipeline_run, pipeline_status
+from dgva_extraction.config import ConfigurationError, database_config, load_config, pipeline_config
 from dgva_extraction.database_connection import DgvaDatabase
 from dgva_extraction.vcf_definitions import SymbolicAlleles
 from dgva_extraction.study_reader import StudyReader, study_side_list, write_side_list
@@ -308,10 +313,27 @@ def step_status(args):
 
 def status_record(args):
     """Merge the status rows of a pipeline run into its status record (pipeline_status)."""
-    counts = pipeline_status.write_status_record(args.status_files, args.output_dir, args.plan_dir)
+    counts = pipeline_status.write_status_record(args.status_files, args.output_dir, args.plan_dir, args.trace)
     print(', '.join(f'{state} {count}' for state, count in sorted(counts.items())) +
           f'. Status record in {args.output_dir}')
     return 0
+
+
+def run_pipeline(args):
+    """The production entry point (pipeline_run): the run's options from the command line, the deployment's from the
+    configuration."""
+    try:
+        pipeline = pipeline_config()
+        database_config()
+        options = pipeline_run.RunOptions(
+            output_dir=args.output_dir, study_list=args.study_list, studies_file=args.studies,
+            studies=args.study or [], species_group=args.species_group, validate=not args.no_validate,
+            resume=args.resume)
+        return pipeline_run.run(options, pipeline, args.config_path, lambda: check_privileges(args),
+                                dry_run=args.dry_run)
+    except (ConfigurationError, pipeline_run.RunError) as error:
+        logger.error(str(error))
+        return 2
 
 
 def build_parser():
@@ -412,7 +434,25 @@ def build_parser():
     command.add_argument('--output-dir', required=True)
     command.add_argument('--plan-dir', help='The run\'s plan (plan-run): failed downloads are charged to the studies '
                                             'of their assembly, and studies never reached are listed')
+    command.add_argument('--trace', help='Nextflow\'s trace (fields name, tag, status, exit): tasks that failed on their '
+                                         'last try without a status row are recorded as failed')
     command.add_argument('status_files', nargs='+')
+
+    command = commands.add_parser('run', help='Production: run the pipeline (Nextflow) on the studies given, with the '
+                                              'deployment settings of the configuration\'s pipeline section')
+    command.add_argument('--output-dir', required=True, help='The run\'s directory: outputs, status record, logs')
+    selection = command.add_mutually_exclusive_group()
+    selection.add_argument('--studies', help='A file of study accessions, one per line. Default: every study')
+    selection.add_argument('--study', action='append', help='A study accession (repeatable)')
+    command.add_argument('--species-group', choices=pipeline_plan.SPECIES_GROUPS, default='all',
+                         help='Studies on a human assembly, the others, or all (default)')
+    command.add_argument('--study-list', help='A list-studies output to use instead of listing the studies again '
+                                              '(a full scan of the database)')
+    command.add_argument('--no-validate', action='store_true', help='Skip the eva-sub-cli validation')
+    command.add_argument('--resume', action='store_true',
+                         help='Resume the run in --output-dir, with the same options: only what failed or changed runs')
+    command.add_argument('--dry-run', action='store_true',
+                         help='Print the parameters and the Nextflow command, without connecting or running')
     return parser
 
 
@@ -420,7 +460,7 @@ COMMANDS = {'check-privileges': check_privileges, 'list-studies': list_studies, 
             'side-list': side_list, 'duplicate-placements': duplicate_placements, 'checks': run_checks,
             'extract': extract, 'metadata': metadata, 'dgva-json': write_dgva_json, 'remappings': remappings,
             'download-accession': download_accession, 'plan-run': plan_run, 'step-status': step_status,
-            'status-record': status_record}
+            'status-record': status_record, 'run': run_pipeline}
 
 
 def main(argv=None):
@@ -428,7 +468,7 @@ def main(argv=None):
     args = build_parser().parse_args(argv)
     if args.debug:
         log_cfg.set_log_level(logging.DEBUG)
-    load_config(args.config)
+    args.config_path = load_config(args.config)
     return COMMANDS[args.command](args)
 
 

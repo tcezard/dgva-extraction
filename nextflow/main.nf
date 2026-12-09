@@ -6,12 +6,10 @@ nextflow.enable.dsl = 2
 // Values derived from the parameters, used by the modules.
 params.dgva_extraction_command = params.dgva_config ?
     "${params.dgva_extraction} --config ${params.dgva_config}" : params.dgva_extraction
-params.genomes_directory = params.genomes_dir ?: (params.eva_submission_config ?
-    new org.yaml.snakeyaml.Yaml().load(file(params.eva_submission_config).text)?.genome_downloader?.output_directory : null)
 
 include { LIST_STUDIES; PLAN_RUN } from './modules/plan.nf'
 include { DOWNLOAD_GENOME; RENAME_CONTIGS } from './modules/genomes.nf'
-include { EXTRACT; REMAPPINGS; DGVA_JSON } from './modules/extraction.nf'
+include { EXTRACT; EXTRACT_LARGE; REMAPPINGS; DGVA_JSON } from './modules/extraction.nf'
 include { METADATA; VALIDATE } from './modules/submission.nf'
 include { STATUS_RECORD } from './modules/status.nf'
 
@@ -25,15 +23,15 @@ workflow {
         study list    : ${params.study_list ?: 'list-studies (whole database)'}
         studies       : ${params.studies ?: 'all'} (${params.species_group})
         output        : ${params.output_dir}
-        genomes       : ${params.genomes_directory}
+        genomes       : ${params.genomes_dir}
         validate      : ${params.validate}
         """.stripIndent()
 
-    if (!params.genomes_directory) {
-        error 'genomes_dir, or eva_submission_config with genome_downloader.output_directory, is needed'
-    }
-    if (!params.eva_submission_dir) {
-        error 'eva_submission_dir (a checkout of eva-submission, for genome_downloader.py and rename_contigs) is needed'
+    def missing = ['genomes_dir', 'eva_submission_venv'] + (params.validate ? ['eva_sub_cli_venv'] : [])
+    missing = missing.findAll { name -> !params[name] }
+    if (missing) {
+        error "Missing parameter(s) ${missing.join(', ')}: start the pipeline with `dgva-extraction run`, which takes " +
+            "them from the configuration's pipeline section (docs/pipeline.md)"
     }
 
     // 1. The study list and the plan.
@@ -53,9 +51,13 @@ workflow {
     assemblies_per_study = submitted.map { row -> tuple(row.study, 1) }.groupTuple().map { study, ones -> tuple(study, ones.size()) }
     to_extract = submitted.map { row -> tuple(row.assembly, row.study, row.size) }
         .combine(genomes, by: 0)
-        .map { assembly, study, size, fasta, report -> tuple(study, assembly, size, fasta, report) }
-    EXTRACT(to_extract)
-    extracted = EXTRACT.out.extraction.filter { _study, _assembly, _directory, state -> state == 'ok' }
+        .branch { _assembly, _study, size, _fasta, _report ->
+            large: size == 'large'
+            small: true
+        }
+    EXTRACT(to_extract.small.map { assembly, study, _size, fasta, report -> tuple(study, assembly, fasta, report) })
+    EXTRACT_LARGE(to_extract.large.map { assembly, study, _size, fasta, report -> tuple(study, assembly, fasta, report) })
+    extracted = EXTRACT.out.extraction.mix(EXTRACT_LARGE.out.extraction).filter { _study, _assembly, _directory, state -> state == 'ok' }
 
     // 4. Remappings per study, with the genomes of its remapped assemblies. Never submitted.
     remapped = tsvRows(PLAN_RUN.out.remapped).map { row -> tuple(row.assembly, row.study) }
@@ -102,8 +104,9 @@ workflow {
 
     // 7. The status record.
     statuses = DOWNLOAD_GENOME.out.status
-        .mix(EXTRACT.out.status, REMAPPINGS.out.status, RENAME_CONTIGS.out.status, DGVA_JSON.out.status,
+        .mix(EXTRACT.out.status, EXTRACT_LARGE.out.status, REMAPPINGS.out.status, RENAME_CONTIGS.out.status, DGVA_JSON.out.status,
              METADATA.out.status, validation_status)
         .collect()
-    STATUS_RECORD(PLAN_RUN.out.plan_dir, statuses)
+        .ifEmpty([])
+    STATUS_RECORD(PLAN_RUN.out.plan_dir, statuses, params.trace_file ?: '')
 }

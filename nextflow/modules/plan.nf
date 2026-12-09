@@ -2,7 +2,10 @@
 
 process LIST_STUDIES {
     tag 'study list'
+    label 'dgva'
     label 'database'
+    label 'default_time'
+    label 'default_mem'
     publishDir "${params.output_dir}/plan", mode: 'copy'
 
     output:
@@ -16,6 +19,9 @@ process LIST_STUDIES {
 
 process PLAN_RUN {
     tag "plan: ${params.species_group}"
+    label 'dgva'
+    label 'short_time'
+    label 'small_mem'
     publishDir "${params.output_dir}/plan", mode: 'copy'
 
     input:

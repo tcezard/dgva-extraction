@@ -4,9 +4,12 @@
 #
 #   run_step.sh <step> <study> <assembly or -> <attempt> <max attempts> <stats glob or -> <command> [arguments...]
 #
-# Environment: DGVA_EXTRACTION (the dgva-extraction executable), STEP_TIME_LIMIT (a timeout duration, e.g. 3h).
-# Exit codes: 0 once the status is written; 75 for a database or network error with tries left, which the pipeline
-# retries (the status is written only on the last try).
+# Environment: DGVA_EXTRACTION (the dgva-extraction executable), TASK_MINUTES (the task's time from the executor, 0 when
+# it has none). The command gets 10 minutes less (half under 20 minutes), so that a silent database hang ends and is recorded before the
+# executor kills the task; 6 hours when the task has no time.
+# Exit codes: 0 once the status is written; 75 for a database or network error, a time-out or an out-of-memory kill
+# with tries left, which the pipeline retries (later tries get more time and memory). The status is written on the
+# last try only.
 set -uo pipefail
 step=$1 study=$2 assembly=$3 attempt=$4 max_attempts=$5 stats=$6
 shift 6
@@ -14,13 +17,25 @@ shift 6
 [ "$assembly" = "-" ] && assembly=""
 [ "$stats" = "-" ] && stats=""
 
-timeout "${STEP_TIME_LIMIT:-6h}" "$@" > step.log 2>&1
+minutes=${TASK_MINUTES:-0}
+if [ "$minutes" -gt 0 ]; then
+    limit=$(( minutes > 20 ? minutes - 10 : minutes / 2 + 1 ))m
+else
+    limit=6h
+fi
+
+timeout "$limit" "$@" > step.log 2>&1
 rc=$?
 
-if [ $rc -ne 0 ] && [ "$attempt" -lt "$max_attempts" ] \
-        && grep -qE 'DPY-(1001|4011|6005)|gaierror|ORA-03113|ORA-03135|ORA-12170|URLError|ConnectionError' step.log; then
-    echo "$step $study $assembly: database or network error, try $attempt of $max_attempts" >&2
-    exit 75
+if [ $rc -ne 0 ] && [ "$attempt" -lt "$max_attempts" ]; then
+    if [ $rc -eq 124 ] || [ $rc -eq 137 ]; then
+        echo "$step $study $assembly: exit $rc (time limit $limit or out of memory), try $attempt of $max_attempts" >&2
+        exit 75
+    fi
+    if grep -qE 'DPY-(1001|4011|6005)|gaierror|ORA-03113|ORA-03135|ORA-12170|URLError|ConnectionError' step.log; then
+        echo "$step $study $assembly: database or network error, try $attempt of $max_attempts" >&2
+        exit 75
+    fi
 fi
 
 "${DGVA_EXTRACTION}" step-status --study "$study" --assembly "$assembly" --step "$step" --exit-code $rc \

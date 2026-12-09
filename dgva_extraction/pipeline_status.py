@@ -26,13 +26,21 @@ STATE_AFTER_STEP = OrderedDict([('extract', 'extracted'), ('metadata', 'converte
 STUDY_COLUMNS = ['study', 'state', 'cause', 'assemblies', 'other_failures']
 
 
-# Exit codes: NOT_SUBMITTABLE_EXIT_CODE from a command that finds nothing it can submit; the others from the pipeline's
-# time limit (timeout, or a kill by the scheduler).
+# Exit codes: NOT_SUBMITTABLE_EXIT_CODE from a command that finds nothing it can submit; the others from the step's
+# time limit (timeout in run_step.sh, or SIGTERM from the scheduler) and from a kill when out of memory.
 NOT_SUBMITTABLE_EXIT_CODE = 3
-TIME_LIMIT_EXIT_CODES = {124, 137, 140, 143}
+TIME_LIMIT_EXIT_CODES = {124, 140, 143}
+OUT_OF_MEMORY_EXIT_CODE = 137
 EXCEPTION_LINE = re.compile(r'^([\w.]+(?:Error|Exception|Exit)): (.*)$')
 DATABASE_CODE = re.compile(r'\b(ORA-\d{5}|DPY-\d{4})\b')
 ERROR_LOG_LINE = re.compile(r'\]\[(?:ERROR|CRITICAL)\] (.*)$')
+# Nextflow process names (nextflow/modules) and the step their status rows carry.
+TRACE_PROCESS_STEPS = {'LIST_STUDIES': 'list_studies', 'PLAN_RUN': 'plan', 'DOWNLOAD_GENOME': 'download',
+                       'EXTRACT': 'extract', 'EXTRACT_LARGE': 'extract', 'REMAPPINGS': 'remappings',
+                       'RENAME_CONTIGS': 'rename_contigs', 'DGVA_JSON': 'dgva_json', 'METADATA': 'metadata',
+                       'VALIDATE': 'validate', 'STATUS_RECORD': 'status_record'}
+# Exit codes of a task killed by the executor: out of memory (137) or out of time (140, 143 under SLURM).
+KILLED_EXIT_CODES = TIME_LIMIT_EXIT_CODES | {OUT_OF_MEMORY_EXIT_CODE}
 DETAIL_LENGTH = 300
 CAUSE_LENGTH = 100
 
@@ -90,6 +98,9 @@ def step_status(study, assembly, step, exit_code, log_path=None, stats_glob=None
     if exit_code in TIME_LIMIT_EXIT_CODES:
         row['cause'], row['detail'] = 'time limit', f'exit code {exit_code}'
         return row
+    if exit_code == OUT_OF_MEMORY_EXIT_CODE:
+        row['cause'], row['detail'] = 'out of memory', f'exit code {exit_code}'
+        return row
     stats_paths = sorted(glob.glob(stats_glob)) if stats_glob else []
     row['cause'], row['detail'] = failure_cause(log_text, stats_paths)
     return row
@@ -119,20 +130,52 @@ def charge_assembly_failures(rows: List[Dict[str, str]], submitted: List[Dict[st
     failed_downloads = {row['assembly']: row for row in rows
                         if not row['study'] and row['step'] == 'download' and row['state'] == 'failed'}
     charged = []
+    recorded = {(row['study'], row['assembly'], row['step']) for row in rows}
     submitting = {(row['study'], row['assembly']) for row in submitted}
     for row in submitted:
         failure = failed_downloads.get(row['assembly'])
-        if failure:
+        if failure and (row['study'], row['assembly'], 'download') not in recorded:
             charged.append({**failure, 'study': row['study']})
     for row in remapped:
         failure = failed_downloads.get(row['assembly'])
-        if failure and (row['study'], row['assembly']) not in submitting:
+        if (failure and (row['study'], row['assembly']) not in submitting
+                and (row['study'], row['assembly'], 'remappings') not in recorded):
             charged.append({**failure, 'study': row['study'], 'step': 'remappings',
                             'cause': f'download: {failure["cause"]}'})
     known = {row['study'] for row in rows + charged if row['study']}
     for study in sorted({row['study'] for row in submitted} - known):
         charged.append({'study': study, 'assembly': '', 'step': 'plan', 'state': 'ok', 'cause': '', 'detail': ''})
     return charged
+
+
+def killed_task_rows(trace_path, rows: List[Dict[str, str]]) -> List[Dict[str, str]]:
+    """Failed rows for the tasks that failed on their last try without writing their status row: killed by the
+    executor (memory or time limit) or failing outside run_step.sh. Read from Nextflow's trace (fields name, tag,
+    status, exit); the last line of a task is its last try."""
+    last_try: Dict[str, Dict[str, str]] = {}
+    with open(trace_path, newline='') as handle:
+        for task in csv.DictReader(handle, delimiter='\t'):
+            last_try[task['name']] = task
+    recorded = {(row['study'], row['assembly'], row['step']) for row in rows}
+    failed = []
+    for task in last_try.values():
+        if task.get('status') != 'FAILED':
+            continue
+        process = task['name'].split(' (')[0].split(':')[-1]
+        step = TRACE_PROCESS_STEPS.get(process, process.lower())
+        tag = [] if task.get('tag') in (None, '', '-') else task['tag'].split()
+        if step == 'download':
+            study, assembly = '', tag[0] if tag else ''
+        else:
+            study, assembly = (tag[0] if tag else ''), (tag[1] if len(tag) > 1 else '')
+        if (study, assembly, step) in recorded:
+            continue
+        exit_code = task.get('exit') or '-'
+        killed = exit_code.isdigit() and int(exit_code) in KILLED_EXIT_CODES
+        failed.append({'study': study, 'assembly': assembly, 'step': step, 'state': 'failed',
+                       'cause': f'{"killed by the executor" if killed else "task failed"} (exit {exit_code})',
+                       'detail': f'{task["name"]}: no status row written; see the task\'s .command.log'})
+    return failed
 
 
 def read_plan_table(plan_dir, name):
@@ -183,8 +226,10 @@ def failure_causes(rows: List[Dict[str, str]]) -> List[Dict[str, str]]:
             for (state, step, cause), studies in sorted(groups.items(), key=lambda item: (-len(item[1]), item[0]))]
 
 
-def write_status_record(status_paths: Iterable[str], output_dir, plan_dir=None):
+def write_status_record(status_paths: Iterable[str], output_dir, plan_dir=None, trace_path=None):
     rows = read_status_rows(status_paths)
+    if trace_path:
+        rows += killed_task_rows(trace_path, rows)
     if plan_dir:
         rows += charge_assembly_failures(rows, read_plan_table(plan_dir, 'submitted.tsv'),
                                          read_plan_table(plan_dir, 'remapped.tsv'))
