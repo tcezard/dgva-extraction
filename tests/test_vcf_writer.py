@@ -278,8 +278,9 @@ def test_unknown_chromosome_is_refused(builder):
 
 
 @pytest.mark.parametrize('name', ['1', 'chr1', 'CM000001.1', 'NC_000001.1'])
-def test_chromosome_aliases_resolve_to_the_fasta_name(builder, name):
-    assert builder.build(call('essv1', 'copy_number_loss', name, 21, 40)).contig.vcf_name == '1'
+def test_chromosome_aliases_resolve_to_the_fasta_sequence_and_keep_the_submitted_name(builder, name):
+    contig = builder.build(call('essv1', 'copy_number_loss', name, 21, 40)).contig
+    assert (contig.fasta_name, contig.vcf_name) == ('1', name)
 
 
 def test_end_beyond_the_contig_is_refused(builder):
@@ -481,11 +482,12 @@ def test_padded_allele_starting_where_a_breakend_starts_is_written_before_it(gen
 
 
 def test_contig_that_comes_back_later_is_still_sorted(genome, tmp_path):
-    # Two database names for one contig ('1' and 'chr1') sort apart in the database.
+    # Two database names for one contig ('1' and 'chr1') sort apart in the database; 'chr1' takes the CHROM of '1'.
     records = [call('essv1', 'copy_number_loss', '1', 21, 30), call('essv2', 'copy_number_loss', '2', 21, 30),
                call('essv3', 'copy_number_loss', 'chr1', 41, 50)]
     write_vcf(genome, tmp_path / 'test.vcf', records)
-    assert [line[2] for line in data_lines(tmp_path / 'test.vcf')] == ['essv2', 'essv1', 'essv3']
+    assert [(line[0], line[2]) for line in data_lines(tmp_path / 'test.vcf')] == [
+        ('2', 'essv2'), ('1', 'essv1'), ('1', 'essv3')]
 
 
 def test_refused_record_fails_the_study_and_writes_nothing(genome, tmp_path):

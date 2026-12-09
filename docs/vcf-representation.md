@@ -183,9 +183,16 @@ header.
    - `0,0` intervals are written, without `IMPRECISE`.
 8. **Reference bases.** `REF` is upper case. An IUPAC code is replaced by the first base it stands for, in alphabetical
    order (as convertGVFtoVCF does).
-9. **CHROM.** `CHROM` is the sequence name in the assembly FASTA. A database name is matched as it is, then through the
-   assembly report (sequence name, GenBank and RefSeq accessions, UCSC name, `chr` prefix). Contigs are written in
-   assembly-report order, and only the ones used are in the header.
+9. **CHROM (agreed 2026-12-08, ticket 23).** `CHROM` is the submitted name, as convertGVFtoVCF does. The assembly FASTA
+   is then renamed to the VCFs' names by eva-submission's `rename_contigs_from_insdc_in_assembly`.
+   - A database name is matched to a FASTA sequence as it is, then through the assembly report (sequence name, GenBank
+     and RefSeq accessions, UCSC name, assigned molecule, `chr` prefix). `REF` comes from that sequence.
+   - `CHROM` is the database name when it is the sequence name, a GenBank or RefSeq accession or the UCSC name on the
+     sequence's report row: the names the renaming step can map. A name matched only through the assigned molecule or
+     the `chr` prefix gets the row's sequence name. A sequence the report doesn't list keeps its FASTA name.
+   - A sequence has one `CHROM` per study-assembly: a second database name for it (`1` and `chr1`) takes the first one's.
+     Records come sorted by chromosome name, so the first is the lowest name.
+   - Contigs are written in assembly-report order, and only the ones used are in the header.
 10. **Determinism.** Lines are sorted by contig in assembly-report order, then position, accession and line text.
    Running the writer twice on the same records gives byte-identical files.
 

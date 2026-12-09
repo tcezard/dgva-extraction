@@ -92,17 +92,26 @@ class Contig:
     vcf_name: str
     length: int
     order: int
+    fasta_name: str
 
 
 class Genome:
     """Resolves the chromosome names found in the database to the FASTA, in assembly-report order.
 
-    The VCF CHROM is the name the sequence has in the FASTA, so that the REF check and the header agree. A database
-    name is matched first as it is, then through the aliases on its assembly-report row (sequence name, GenBank and
-    RefSeq accessions, UCSC name, assigned molecule).
+    A database name is matched to a FASTA sequence first as it is, then through the aliases on its assembly-report row
+    (sequence name, GenBank and RefSeq accessions, UCSC name, assigned molecule), with or without a `chr` prefix. The
+    bases come from that FASTA sequence.
+
+    The VCF CHROM is the submitted name, so that the FASTA can then be renamed to the VCFs' names by eva-submission's
+    rename_contigs_from_insdc_in_assembly, which matches a VCF name to the report columns in RENAMABLE_COLUMNS:
+    - the database name, when it is one of those columns of the sequence's report row;
+    - otherwise the row's sequence name (a database name matched through the assigned molecule or the `chr` prefix);
+    - the FASTA name for a sequence the report doesn't list.
+    A sequence gets one CHROM per Genome: a second database name for it takes the first one's CHROM.
     """
 
     REPORT_ALIAS_COLUMNS = ('Sequence-Name', 'GenBank-Accn', 'RefSeq-Accn', 'UCSC-style-name', 'Assigned-Molecule')
+    RENAMABLE_COLUMNS = ('Sequence-Name', 'GenBank-Accn', 'RefSeq-Accn', 'UCSC-style-name')
 
     def __init__(self, fasta, assembly_report_path=None, assembly_accession=None):
         self.fasta = fasta
@@ -112,6 +121,7 @@ class Genome:
             self._report_rows = parse_assembly_report(assembly_report_path)
         self._order: Dict[str, int] = {}
         self._aliases: Dict[str, List[str]] = {}
+        self._report_row_of_sequence: Dict[str, Dict[str, str]] = {}
         if self._report_rows:
             for index, row in enumerate(self._report_rows):
                 aliases = [row.get(column) for column in self.REPORT_ALIAS_COLUMNS
@@ -122,6 +132,7 @@ class Genome:
                     self._aliases.setdefault(alias, aliases)
                 if fasta_name is not None:
                     self._order.setdefault(fasta_name, index)
+                    self._report_row_of_sequence.setdefault(fasta_name, row)
             next_index = len(self._report_rows)
         else:
             next_index = 0
@@ -131,6 +142,7 @@ class Genome:
                 self._order[name] = next_index
                 next_index += 1
         self._cache: Dict[str, Optional[Contig]] = {}
+        self._vcf_name_of_sequence: Dict[str, str] = {}
 
     def contig(self, name):
         """The Contig for a database chromosome name; raises ReferenceLookupError if it can't be found."""
@@ -147,26 +159,50 @@ class Genome:
             candidates += [f'chr{name}'] + self._aliases.get(f'chr{name}', [])
         else:
             candidates += [name[3:]] + self._aliases.get(name[3:], [])
-        for candidate in candidates:
-            if candidate in self.fasta:
-                return Contig(candidate, self.fasta.length(candidate), self._order[candidate])
-        return None
+        fasta_name = next((candidate for candidate in candidates if candidate in self.fasta), None)
+        if fasta_name is None:
+            return None
+        if fasta_name not in self._vcf_name_of_sequence:
+            self._vcf_name_of_sequence[fasta_name] = self._vcf_name(name, fasta_name)
+        return Contig(self._vcf_name_of_sequence[fasta_name], self.fasta.length(fasta_name), self._order[fasta_name],
+                      fasta_name)
+
+    def _vcf_name(self, database_name, fasta_name):
+        row = self._report_row_of_sequence.get(fasta_name)
+        if row is None:
+            return fasta_name
+        if database_name in (row.get(column) for column in self.RENAMABLE_COLUMNS):
+            return database_name
+        return row['Sequence-Name']
 
     ORGANELLE_LOCATIONS = frozenset({'Mitochondrion', 'Chloroplast', 'Plastid', 'Apicoplast', 'Kinetoplast'})
 
     def is_organelle(self, contig):
         """Whether the contig is an organelle genome (haploid), from the assembly report's
-        Assigned-Molecule-Location/Type. The VCF names contigs by accession, so the name alone doesn't say."""
+        Assigned-Molecule-Location/Type. A submitted name doesn't always say."""
         if not hasattr(self, '_organelles'):
             self._organelles = set()
             for row in self._report_rows:
                 if row.get('Assigned-Molecule-Location/Type') in self.ORGANELLE_LOCATIONS:
                     self._organelles.update(alias for column in self.REPORT_ALIAS_COLUMNS
                                             for alias in [row.get(column)] if alias and alias != 'na')
-        return contig.vcf_name in self._organelles
+        return contig.fasta_name in self._organelles
 
     def fetch(self, contig, start, end):
-        return self.fasta.fetch(contig.vcf_name, start, end)
+        return self.fasta.fetch(contig.fasta_name, start, end)
+
+
+def parse_report_header(path):
+    """The `# key: value` lines at the top of an NCBI assembly report, as a dict."""
+    header = {}
+    with open(path) as handle:
+        for line in handle:
+            if not line.startswith('#'):
+                break
+            key, separator, value = line.lstrip('#').partition(':')
+            if separator:
+                header[key.strip()] = value.strip()
+    return header
 
 
 def parse_assembly_report(path):

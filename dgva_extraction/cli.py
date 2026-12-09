@@ -4,6 +4,7 @@ Every command that reads the database runs only with the SELECT-only account: th
 session holds any write privilege (see dgva_extraction.database_connection).
 """
 import argparse
+import csv
 import glob
 import logging
 import os
@@ -13,7 +14,8 @@ import time
 
 from ebi_eva_common_pyutils.logger import logging_config as log_cfg
 
-from dgva_extraction import __version__, check_queries, dgva_json
+from dgva_extraction import __version__, check_queries, dgva_json, genome_download, pipeline_plan, \
+    pipeline_status
 from dgva_extraction.config import database_config, load_config
 from dgva_extraction.database_connection import DgvaDatabase
 from dgva_extraction.vcf_definitions import SymbolicAlleles
@@ -149,6 +151,26 @@ def reference_files(reference_dir, assembly):
     return fastas[0], reports[0]
 
 
+def read_genome_table(path):
+    """{assembly: (FASTA, assembly report)} from a TSV with the columns assembly, fasta, report (the pipeline's
+    downloaded or renamed genomes)."""
+    with open(path, newline='') as handle:
+        return {row['assembly']: (row['fasta'], row['report']) for row in csv.DictReader(handle, delimiter='\t')}
+
+
+def genome_files(args):
+    """A function giving the FASTA and assembly report of an assembly: from --genomes, else from --reference-dir."""
+    if args.genomes:
+        table = read_genome_table(args.genomes)
+
+        def from_table(assembly):
+            if assembly not in table:
+                raise MetadataError(f'{assembly} is not in {args.genomes}')
+            return table[assembly]
+        return from_table
+    return lambda assembly: reference_files(args.reference_dir, assembly)
+
+
 def _link(source, directory, hard=False):
     """Link a file into the submission directory. VCFs get a hard link (a copy across file systems): eva-sub-cli
     records file sizes under the resolved path (readlink -f) and then can't match a symlinked VCF to its metadata
@@ -173,8 +195,9 @@ def metadata(args):
     files = study_vcfs(args.study, args.extraction_dir)
     sample_links = read_sample_links(os.path.join(args.extraction_dir, f'{args.study}.samples.tsv'))
     assemblies, reference_fasta, mapping, left_out = {}, {}, ['vcf,fasta,report'], []
+    find_genome = genome_files(args)
     for accession in sorted({vcf.assembly for vcf in files}):
-        fasta, report = reference_files(args.reference_dir, accession)
+        fasta, report = find_genome(accession)
         try:
             assemblies[accession] = Assembly.from_report(accession, report, fasta)
         except RefSeqOnlyAssembly:
@@ -196,7 +219,8 @@ def metadata(args):
                 mapping.append(f'{_link(vcf.path, args.output_dir, hard=True)},{subset},{report_link}')
     files = [vcf for vcf in files if vcf.assembly in assemblies]
     if not files:
-        raise MetadataError(f'{args.study}: every assembly is RefSeq-only; nothing eva-sub-cli can validate')
+        logger.error('%s: every assembly is RefSeq-only; nothing eva-sub-cli can validate', args.study)
+        return pipeline_status.NOT_SUBMITTABLE_EXIT_CODE
     lookup = BioSampleLookup(args.biosamples_cache, enabled=not args.no_biosamples_lookup)
     with connect(args) as database:
         rows = StudyMetadataRows.read(database, args.study)
@@ -239,12 +263,55 @@ def remappings(args):
     never submitted (decision D3)."""
     os.makedirs(args.output_dir, exist_ok=True)
     extraction = RemappingExtraction(args.study, args.output_dir,
-                                     lambda assembly: reference_files(args.reference_dir, assembly),
+                                     genome_files(args),
                                      source=f'dgva-extraction {__version__}')
     with connect(args) as database:
         status = extraction.run(database)
     print(extraction.summary())
     return status
+
+
+def download_accession(args):
+    """Print the accession to download for an assembly of the database: GenBank (GCA) first (genome_download)."""
+    report = None
+    if not args.assembly.startswith('GCA_'):
+        report = genome_download.fetch_assembly_report(args.assembly, args.species, args.genomes_dir)
+    print(genome_download.download_accession(args.assembly, report))
+    return 0
+
+
+def _add_genome_arguments(command, which, fasta):
+    genomes = command.add_mutually_exclusive_group(required=True)
+    genomes.add_argument('--reference-dir',
+                         help=f'Holds <assembly>/ with the FASTA and *_assembly_report.txt of {which}')
+    genomes.add_argument('--genomes', help=f'TSV with the columns assembly, fasta, report for {which} ({fasta}), '
+                                           f'as the pipeline writes it')
+
+
+def plan_run(args):
+    """Write the plan of a pipeline run (pipeline_plan) from a study list written by list-studies."""
+    studies = pipeline_plan.read_study_accessions(args.studies) if args.studies else None
+    plan = pipeline_plan.RunPlan.from_study_list(pipeline_plan.read_study_list(args.study_list), args.species_group,
+                                                 studies)
+    plan.write(args.output_dir)
+    print(f'{plan.summary()}. Written to {args.output_dir}')
+    return 0
+
+
+def step_status(args):
+    """Write the status row of one pipeline step (pipeline_status)."""
+    row = pipeline_status.step_status(args.study, args.assembly, args.step, args.exit_code, args.log, args.stats)
+    pipeline_status.write_step_status(args.output, row)
+    print('\t'.join(row[column] for column in pipeline_plan.STATUS_COLUMNS))
+    return 0
+
+
+def status_record(args):
+    """Merge the status rows of a pipeline run into its status record (pipeline_status)."""
+    counts = pipeline_status.write_status_record(args.status_files, args.output_dir, args.plan_dir)
+    print(', '.join(f'{state} {count}' for state, count in sorted(counts.items())) +
+          f'. Status record in {args.output_dir}')
+    return 0
 
 
 def build_parser():
@@ -294,8 +361,7 @@ def build_parser():
                                                    'one study, from the files extract wrote')
     command.add_argument('--study', required=True)
     command.add_argument('--extraction-dir', required=True, help='Where extract wrote the study\'s VCFs')
-    command.add_argument('--reference-dir', required=True,
-                         help='Holds <assembly>/ with the FASTA and *_assembly_report.txt of each assembly')
+    _add_genome_arguments(command, 'each assembly', 'the FASTA renamed to the VCFs\' contig names')
     command.add_argument('--output-dir', required=True, help='The submission directory to write')
     command.add_argument('--biosamples-cache', default=os.path.expanduser('~/.dgva_extraction_biosamples.tsv'),
                          help='Answers of the BioSamples lookups of Coriell IDs, reused between runs')
@@ -312,15 +378,49 @@ def build_parser():
     command = commands.add_parser('remappings', help='Write the remappings files of one study: DGVa\'s remapped '
                                                      'placements, one VCF per target assembly, never submitted')
     command.add_argument('--study', required=True)
-    command.add_argument('--reference-dir', required=True,
-                         help='Holds <assembly>/ with the FASTA and *_assembly_report.txt of each target assembly')
+    _add_genome_arguments(command, 'each target assembly', 'the downloaded FASTA')
     command.add_argument('--output-dir', required=True)
+
+    command = commands.add_parser('download-accession',
+                                  help='Print the accession to download for an assembly: its GenBank counterpart if '
+                                       'it has one, else the assembly itself')
+    command.add_argument('--assembly', required=True, help='Assembly accession, as in VARIANT_PLACEMENT')
+    command.add_argument('--species', required=True, help='Scientific name, for genome_downloader.py\'s layout')
+    command.add_argument('--genomes-dir', required=True,
+                         help='genome_downloader.py\'s output directory, where the GCF\'s report is downloaded')
+
+    command = commands.add_parser('plan-run', help='Write the plan of a pipeline run from a list-studies output: '
+                                                   'what to download, extract and remap, and what cannot run')
+    command.add_argument('--study-list', required=True, help='TSV written by list-studies')
+    command.add_argument('--species-group', choices=pipeline_plan.SPECIES_GROUPS, default='all',
+                         help='Studies on a human assembly, the others, or all (default)')
+    command.add_argument('--studies', help='Only these studies: a file with one accession per line')
+    command.add_argument('--output-dir', required=True)
+
+    command = commands.add_parser('step-status', help='Write the status row of one pipeline step, from its exit '
+                                                      'code, its log and (extract) its statistics')
+    command.add_argument('--study', required=True)
+    command.add_argument('--assembly', default='')
+    command.add_argument('--step', required=True)
+    command.add_argument('--exit-code', type=int, required=True)
+    command.add_argument('--log', help='The step\'s log (standard output and error)')
+    command.add_argument('--stats', help='Glob of the statistics files of the step, for the refusal reasons')
+    command.add_argument('--output', required=True)
+
+    command = commands.add_parser('status-record', help='Merge the status rows of a pipeline run: per step, per '
+                                                        'study, and the failures grouped by cause')
+    command.add_argument('--output-dir', required=True)
+    command.add_argument('--plan-dir', help='The run\'s plan (plan-run): failed downloads are charged to the studies '
+                                            'of their assembly, and studies never reached are listed')
+    command.add_argument('status_files', nargs='+')
     return parser
 
 
 COMMANDS = {'check-privileges': check_privileges, 'list-studies': list_studies, 'check-types': check_types,
             'side-list': side_list, 'duplicate-placements': duplicate_placements, 'checks': run_checks,
-            'extract': extract, 'metadata': metadata, 'dgva-json': write_dgva_json, 'remappings': remappings}
+            'extract': extract, 'metadata': metadata, 'dgva-json': write_dgva_json, 'remappings': remappings,
+            'download-accession': download_accession, 'plan-run': plan_run, 'step-status': step_status,
+            'status-record': status_record}
 
 
 def main(argv=None):

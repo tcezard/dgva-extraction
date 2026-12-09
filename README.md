@@ -102,6 +102,10 @@ dgva-extraction --config ~/dgva/config.yaml dgva-json --study estd1 --extraction
 # a summary per study. Never submitted: metadata leaves them out.
 dgva-extraction --config ~/dgva/config.yaml remappings --study estd1 --reference-dir references/ --output-dir output/
 
+# The assembly to download for an assembly of the database (pipeline, ticket 23): its GenBank (GCA) counterpart, named
+# in the GCF's assembly report (downloaded into genome_downloader.py's layout), or the GCF when it has none. No database.
+dgva-extraction download-accession --assembly GCF_000001405.13 --species "Homo sapiens" --genomes-dir genomes/
+
 # Off-hours checks over the whole database (full scans: run outside busy hours): the study list, the types in use,
 # the calls analyses per discovery description, the calls validated more than once. Writes one TSV per step and
 # summary.md, updated after each step. --study and --step restrict it, for a short trial.
@@ -110,6 +114,16 @@ caffeinate -i dgva-extraction --config ~/dgva/config.yaml checks --output-dir ch
 # Variants of a study with several submitted placements on one assembly: count, examples, and every placement of
 # the examples (docs/vcf-representation.md, open point 4)
 dgva-extraction --config ~/dgva/config.yaml duplicate-placements --study nstd133 --output nstd133.duplicates.tsv
+```
+
+## Pipeline
+
+`nextflow/` runs the whole conversion: study list, genome download (GenBank first, `genome_downloader.py
+--allow_refseq`), extraction, remappings, contig renaming (`rename_contigs_from_insdc_in_assembly`), DGVa JSON,
+metadata, eva-sub-cli validation, and a status record. See [`docs/pipeline.md`](docs/pipeline.md).
+
+```
+nextflow run nextflow/main.nf -profile hpc -params-file dgva_run.yml
 ```
 
 ## Code layout
@@ -127,12 +141,14 @@ An extraction goes database rows → `VariantRecord`s → VCF lines:
 - `variant_record.py`: the record, independent of where it was read from;
 - `vcf_writer.py`: builds each line (breakend, deleted sequence, sequence or symbolic allele) and writes sorted VCFs;
   - `vcf_definitions.py`: the INFO/FORMAT key table and the symbolic alleles (`etc/`);
-  - `reference_genome.py`: the indexed FASTA and the assembly report's contig names;
+  - `reference_genome.py`: the indexed FASTA, and the assembly report's contig names (CHROM is the submitted name);
 - `study_extraction.py`: routes records to their VCFs (regions, calls per description, per sample) and writes the
   statistics and side list; `sample_routing.py` and `genotype.py` decide the per-sample VCFs and genotypes;
 - `submission_metadata.py` and `biosample_lookup.py`: the eva-sub-cli metadata JSON;
 - `remappings.py`: the remappings files (the reader with the remapped placement class, the RefSeq copies, the
   `Remap failed` placements);
+- `genome_download.py`: which assembly the pipeline downloads (GenBank first); `pipeline_plan.py` and
+  `pipeline_status.py`: the pipeline's run plan and status record;
 - `dgva_json.py`: the DGVa JSON, its schema (`etc/dgva_json_schema.json`) and the target table
   (`etc/metadata_targets.tsv`);
 - `check_queries.py` and `check_summaries.py`: the off-hours checks (their queries, and their database-free
