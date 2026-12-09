@@ -84,7 +84,7 @@ are in `docs/`. **Development** entry points maintain the package's own files.
 
 ### Production: the pipeline
 
-`dgva-extraction run` runs the whole conversion as a Nextflow pipeline (`nextflow/`): study list, genome download
+`dgva-extraction run` runs the whole conversion as a Nextflow pipeline (`dgva_extraction/nextflow/`): study list, genome download
 (GenBank first, `genome_downloader.py --allow_refseq`), extraction, remappings, contig renaming
 (`rename_contigs_from_insdc_in_assembly`), DGVa JSON, metadata, eva-sub-cli validation, and a status record. A run
 names only its studies and output directory; the deployment's paths are in the configuration's `pipeline` section.

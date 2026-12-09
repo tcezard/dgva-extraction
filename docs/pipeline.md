@@ -1,6 +1,6 @@
 # The pipeline (ticket 23)
 
-`dgva-extraction run` starts a Nextflow pipeline (`nextflow/`) from the DGVa study list to validated eva-sub-cli submission directories, with
+`dgva-extraction run` starts a Nextflow pipeline (`dgva_extraction/nextflow/`) from the DGVa study list to validated eva-sub-cli submission directories, with
 each study's remappings files and DGVa JSON, and a status record of the run. It calls the `dgva-extraction` commands
 and eva-submission's tools, as convertGVFtoVCF's pipeline does. Nothing is submitted.
 
@@ -24,9 +24,11 @@ A run takes only what changes from one run to the next; the deployment's setting
 | `--dry-run` | print the parameters and the Nextflow command; connect and run nothing |
 
 `run` checks the configuration and that the database account cannot write. It writes `run_params.yml` (the
-parameters Nextflow gets, without credentials), then runs `nextflow run nextflow/main.nf` from the output directory.
+parameters Nextflow gets, without credentials), then runs `nextflow run <package>/nextflow/main.nf` from the output
+directory.
 Once Nextflow has exited, it writes the status record again, so that steps killed at the very end are in it.
-dgva-extraction is deployed from a checkout, because `run` finds `nextflow/` beside the package.
+The pipeline is part of the package (`dgva_extraction/nextflow/`, installed with it by pip), so a pip-installed
+dgva-extraction runs it as a checkout does.
 
 Until they are released, eva-submission needs branch `allow-refseq-assembly-download` (genome_downloader.py refused
 `GCF_` assemblies), and its ebi-eva-common-pyutils needs branch `refseq-assembly-without-duplicate-contigs` (a `GCF_`
@@ -94,7 +96,7 @@ Software, on every node that runs a step:
 |---|---|---|
 | dgva-extraction | the installation that runs `run` (the `dgva-extraction` beside its Python) | all the steps but RENAME_CONTIGS and VALIDATE |
 | `eva_submission_venv` | eva-submission's virtual environment: `bin/python -m eva_submission.steps.rename_contigs_from_insdc_in_assembly` and `bin/genome_downloader.py` (installed from `bin/` by its `setup.py`) | DOWNLOAD_GENOME, RENAME_CONTIGS |
-| `eva_sub_cli_venv` | eva-sub-cli's virtual environment: `bin/python` runs `nextflow/bin/validate_submission.py` | VALIDATE |
+| `eva_sub_cli_venv` | eva-sub-cli's virtual environment: `bin/python` runs `dgva_extraction/nextflow/bin/validate_submission.py` | VALIDATE |
 | `executables` | `nextflow`, `vcf_validator`, `vcf_assembly_checker`, `biovalidator`, as eva-sub-cli names them. VALIDATE links them under those names into a folder first on its `PATH`, where eva-sub-cli looks for them | VALIDATE; `vcf_validator` also REMAPPINGS |
 | `timeout` | GNU coreutils (on macOS, `brew install coreutils`) | `run_step.sh` |
 
@@ -111,8 +113,8 @@ Files a run writes outside its output directory: the genomes (`genomes_dir`, sha
 between runs), the BioSamples cache (`biosamples_cache`, kept between runs) and the work directory, when `work_dir`
 is set.
 
-**Development.** `nextflow run nextflow/main.nf -params-file params.yml` runs the pipeline without `run`. The params
-are those `run` writes to `run_params.yml`; their defaults are in `nextflow/nextflow.config`.
+**Development.** `nextflow run dgva_extraction/nextflow/main.nf -params-file params.yml` runs the pipeline without `run`. The params
+are those `run` writes to `run_params.yml`; their defaults are in `dgva_extraction/nextflow/nextflow.config`.
 
 ## Steps
 
@@ -152,7 +154,7 @@ LIST_STUDIES ─► PLAN_RUN ─► genomes.tsv ─► DOWNLOAD_GENOME (per asse
 8. **METADATA**: `dgva-extraction metadata --genomes`, with the renamed FASTAs, once every study-assembly is extracted
    and renamed. A study whose assemblies are all RefSeq-only exits 3: not submittable. One study at a time: the
    BioSamples cache is a single file.
-9. **VALIDATE**: eva-sub-cli, natively, with call-home off (`nextflow/bin/validate_submission.py`). Passes when
+9. **VALIDATE**: eva-sub-cli, natively, with call-home off (`dgva_extraction/nextflow/bin/validate_submission.py`). Passes when
    eva-sub-cli records the submission as ready for EVA; otherwise the failed checks are the status detail.
 10. **STATUS_RECORD**: `dgva-extraction status-record` (`dgva_extraction/pipeline_status.py`).
 
@@ -173,7 +175,7 @@ as EXTRACT_LARGE, with the site's `med_time` and `big_mem`.
 
 ## Failures and the status record
 
-Every step runs through `nextflow/bin/run_step.sh`, which writes the step's status row
+Every step runs through `dgva_extraction/nextflow/bin/run_step.sh`, which writes the step's status row
 (`dgva-extraction step-status`):
 
 - **ok**, **failed** with a cause, or **not_submittable** (exit code 3);

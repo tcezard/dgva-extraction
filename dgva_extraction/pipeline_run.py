@@ -19,7 +19,7 @@ from dgva_extraction.config import CONFIG_ENVIRONMENT_VARIABLE, PipelineConfig
 
 logger = log_cfg.get_logger(__name__)
 
-NEXTFLOW_DIR = Path(__file__).resolve().parents[1] / 'nextflow'
+NEXTFLOW_DIR = Path(__file__).resolve().parent / 'nextflow'
 RUN_PARAMS_FILE = 'run_params.yml'
 STUDIES_FILE = 'studies.txt'
 TRACE_FILE = os.path.join('pipeline_info', 'trace.tsv')
@@ -123,7 +123,7 @@ def run(options: RunOptions, pipeline: PipelineConfig, config_path, check_privil
         dry_run=False, dgva_extraction=None, run_command=subprocess.call):
     """Start (or resume) a run; returns Nextflow's exit code."""
     if not (NEXTFLOW_DIR / 'main.nf').exists():
-        raise RunError(f'{NEXTFLOW_DIR / "main.nf"} not found: run from a checkout of dgva-extraction')
+        raise RunError(f'{NEXTFLOW_DIR / "main.nf"} not found: the dgva_extraction installation is incomplete')
     params = run_params(options, pipeline, config_path, dgva_extraction or dgva_extraction_executable())
     command = nextflow_command(options, pipeline)
     params_path = os.path.join(options.output_dir, RUN_PARAMS_FILE)
