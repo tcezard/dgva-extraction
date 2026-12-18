@@ -158,6 +158,9 @@ LIST_STUDIES ─► PLAN_RUN ─► genomes.tsv ─► DOWNLOAD_GENOME (per asse
    eva-sub-cli records the submission as ready for EVA; otherwise the failed checks are the status detail.
 10. **STATUS_RECORD**: `dgva-extraction status-record` (`dgva_extraction/pipeline_status.py`).
 
+Once Nextflow has exited, `dgva-extraction run` writes the status record again (with the complete trace) and
+combines the variant counts of the published `extraction/` and `remappings/` directories (`variant-counts`, below).
+
 A study with a failed study-assembly goes no further than its extraction: the DGVa JSON, metadata and validation
 wait for all of them.
 
@@ -223,7 +226,26 @@ charged to every study of its assembly; a study the run never reached is **not_s
 <output_dir>/submission/<study>/   eva-sub-cli submission directory (metadata.json, VCFs, cut-down FASTA, report)
 <output_dir>/validation/<study>/   eva-sub-cli's validation_output
 <output_dir>/status/               the status record
+<output_dir>/variant_counts.tsv    the run's records and variants (below)
 ```
+
+## Variant counts
+
+`extract` writes `<study>_<assembly>.variant_counts.tsv` and `remappings` `<study>_<assembly>.remapped.variant_counts.tsv`
+(`dgva_extraction/variant_counts.py`). Columns: study, assembly, category (`submitted` or `remapped`), VCF, kind
+(call or region), type (SO term), records and variants. One row per VCF, kind and type, then the same over all the
+study-assembly's VCFs (VCF `all`).
+- **Records** are VCF data lines. **Variants** are DGVa accessions: a variant with several placements is written as
+  several records that share its accession in `EVENT`, and counts once.
+- A call with several samples is in each sample's VCF, and counts once in each. The `all` rows count it once.
+- A study that fails writes the header only: no VCF, so no count.
+
+`dgva-extraction variant-counts --input-dir <run>/extraction --input-dir <run>/remappings --output <file>` combines
+them, and `run` writes `<output_dir>/variant_counts.tsv` the same way. Columns: level (`run`, `study`,
+`study_assembly`), study, assembly, category, kind, type, records and variants, with type `all` for each kind's total
+over its types. The study and run levels add up the study-assemblies: a variant on two assemblies counts on each, so
+the remapped counts are placements per assembly. Don't point it at the whole run directory: Nextflow's work directory
+holds copies of the files, and a study-assembly counted twice stops the command.
 
 ## Tested so far
 

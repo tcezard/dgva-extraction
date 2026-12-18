@@ -15,6 +15,8 @@ It writes, for each assembly holding remapped or `Remap failed` placements of th
   `<study>_<assembly>[_<description>][.<sample>].remapped.calls.vcf` for the calls;
 - `<study>_<assembly>.remapped.side_list.tsv`: the placements that aren't in the VCF, with their reason;
 - `<study>_<assembly>.remapped.stats.tsv`: the writer's and reader's counts, as `extract` writes them;
+- `<study>_<assembly>.remapped.variant_counts.tsv`: the records and variants per VCF, kind and type, with the
+  category `remapped` (`docs/pipeline.md`, "Variant counts");
 
 and `<study>.remappings.tsv`, one row per assembly: its remapped, `Remap failed` and withdrawn placements, the RefSeq
 copies, the records written, the side-list entries and the VCFs. The study's samples and experiment descriptions

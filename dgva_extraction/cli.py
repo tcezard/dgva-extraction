@@ -5,7 +5,7 @@ session holds any write privilege (see dgva_extraction.database_connection).
 
 Production: `run` (docs/pipeline.md) runs the Nextflow pipeline with the configuration's pipeline section. Its steps
 call list-studies, plan-run, download-accession, extract, remappings, dgva-json, metadata, step-status and
-status-record. Exploration of DGVa's content (not part of a conversion):
+status-record; `run` then combines the variant counts (variant-counts). Exploration of DGVa's content (not part of a conversion):
   checks, check-types, duplicate-placements, side-list.
 """
 import argparse
@@ -20,7 +20,7 @@ import time
 from ebi_eva_common_pyutils.logger import logging_config as log_cfg
 
 from dgva_extraction import __version__, check_queries, dgva_json, genome_download, pipeline_plan, \
-    pipeline_run, pipeline_status
+    pipeline_run, pipeline_status, variant_counts
 from dgva_extraction.config import ConfigurationError, database_config, load_config, pipeline_config
 from dgva_extraction.database_connection import DgvaDatabase
 from dgva_extraction.vcf_definitions import SymbolicAlleles
@@ -319,6 +319,17 @@ def status_record(args):
     return 0
 
 
+def count_variants(args):
+    """Combine the variant counts files of a run (variant_counts): per study-assembly, per study and the run."""
+    paths = variant_counts.find_count_files(args.input_dir)
+    if not paths:
+        logger.error('No *%s file under %s', variant_counts.FILE_SUFFIX, ', '.join(args.input_dir))
+        return 1
+    run_rows = variant_counts.write_run_counts(args.input_dir, args.output)
+    print(variant_counts.run_summary(run_rows) + f' ({len(paths)} files). Written to {args.output}')
+    return 0
+
+
 def run_pipeline(args):
     """The production entry point (pipeline_run): the run's options from the command line, the deployment's from the
     configuration."""
@@ -438,6 +449,13 @@ def build_parser():
                                          'last try without a status row are recorded as failed')
     command.add_argument('status_files', nargs='+')
 
+    command = commands.add_parser('variant-counts', help='Combine the variant counts of a run\'s extract and '
+                                                         'remappings outputs: per study-assembly, study and run')
+    command.add_argument('--input-dir', required=True, action='append',
+                         help='Searched for *.variant_counts.tsv files, recursively (repeatable): a run\'s extraction '
+                              'and remappings directories')
+    command.add_argument('--output', required=True)
+
     command = commands.add_parser('run', help='Production: run the pipeline (Nextflow) on the studies given, with the '
                                               'deployment settings of the configuration\'s pipeline section')
     command.add_argument('--output-dir', required=True, help='The run\'s directory: outputs, status record, logs')
@@ -460,7 +478,7 @@ COMMANDS = {'check-privileges': check_privileges, 'list-studies': list_studies, 
             'side-list': side_list, 'duplicate-placements': duplicate_placements, 'checks': run_checks,
             'extract': extract, 'metadata': metadata, 'dgva-json': write_dgva_json, 'remappings': remappings,
             'download-accession': download_accession, 'plan-run': plan_run, 'step-status': step_status,
-            'status-record': status_record, 'run': run_pipeline}
+            'status-record': status_record, 'variant-counts': count_variants, 'run': run_pipeline}
 
 
 def main(argv=None):

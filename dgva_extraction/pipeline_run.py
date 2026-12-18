@@ -14,7 +14,7 @@ from typing import Callable, Dict, List, Optional
 import yaml
 from ebi_eva_common_pyutils.logger import logging_config as log_cfg
 
-from dgva_extraction import pipeline_status
+from dgva_extraction import pipeline_status, variant_counts
 from dgva_extraction.config import CONFIG_ENVIRONMENT_VARIABLE, PipelineConfig
 
 logger = log_cfg.get_logger(__name__)
@@ -25,6 +25,8 @@ STUDIES_FILE = 'studies.txt'
 TRACE_FILE = os.path.join('pipeline_info', 'trace.tsv')
 STATUS_DIR = 'status'
 PLAN_DIR = 'plan'
+# The directories the pipeline publishes the extract and remappings outputs to (nextflow/modules/extraction.nf).
+PUBLISHED_COUNTS_DIRS = ('extraction', 'remappings')
 WORK_DIR = 'work'
 # Parameters that describe what a run does: a resumed run must keep them.
 RUN_OPTION_PARAMS = ('study_list', 'studies', 'species_group', 'validate')
@@ -152,4 +154,9 @@ def run(options: RunOptions, pipeline: PipelineConfig, config_path, check_privil
     if counts is not None:
         print(', '.join(f'{state} {count}' for state, count in sorted(counts.items())) +
               f'. Status record in {os.path.join(options.output_dir, STATUS_DIR)}')
+    counts_path = os.path.join(options.output_dir, variant_counts.RUN_FILE)
+    published = [os.path.join(options.output_dir, name) for name in PUBLISHED_COUNTS_DIRS]
+    if variant_counts.find_count_files(published):
+        print(variant_counts.run_summary(variant_counts.write_run_counts(published, counts_path)) +
+              f'. Variant counts in {counts_path}')
     return exit_code

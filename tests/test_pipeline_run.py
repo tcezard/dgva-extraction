@@ -183,3 +183,21 @@ def test_the_run_command_dry_run(tmp_path, deployment, capsys):
                      '--no-validate', '--dry-run']) == 0
     printed = capsys.readouterr().out
     assert 'validate: false' in printed and f'DGVA_EXTRACTION_CONFIG={os.path.abspath(config)}' in printed
+
+
+def test_a_run_combines_the_variant_counts_of_its_published_directories(tmp_path, deployment, capsys):
+    output = tmp_path / 'run'
+    header = 'study\tassembly\tcategory\tvcf\tkind\ttype\trecords\tvariants\n'
+    counts = {'extraction/estd1/estd1_GCA_1.variant_counts.tsv': 'estd1\tGCA_1\tsubmitted\tall\tcall\tinversion\t3\t2\n',
+              'remappings/estd1/estd1_GCA_2.remapped.variant_counts.tsv':
+                  'estd1\tGCA_2\tremapped\tall\tcall\tinversion\t3\t2\n',
+              # A copy in Nextflow's work directory is not read.
+              'work/ab/cdef/out/estd1_GCA_1.variant_counts.tsv': 'estd1\tGCA_1\tsubmitted\tall\tcall\tinversion\t3\t2\n'}
+    for name, row in counts.items():
+        (output / name).parent.mkdir(parents=True, exist_ok=True)
+        (output / name).write_text(header + row)
+    exit_code, _, _ = start(tmp_path, deployment, RunOptions(str(output), studies=['estd1']))
+    assert exit_code == 0
+    assert 'submitted calls: 2 variants in 3 records; remapped calls: 2 variants in 3 records' in capsys.readouterr().out
+    rows = (output / 'variant_counts.tsv').read_text().splitlines()
+    assert 'run\t\t\tsubmitted\tcall\tall\t3\t2' in rows and 'run\t\t\tremapped\tcall\tinversion\t3\t2' in rows

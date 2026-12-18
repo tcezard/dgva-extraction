@@ -12,6 +12,9 @@ Every calls VCF names its own experiment description (##DGVa_calls_experiment_de
 validation descriptions its records name (##DGVa_experiment_description=<ID=...>).
 
 A writer is created when its first record comes. One refused record fails the study: no VCF is written.
+
+<study>_<assembly>[.remapped].variant_counts.tsv counts the records and variants of each VCF and of all of them
+(dgva_extraction.variant_counts).
 """
 import os
 import time
@@ -26,6 +29,7 @@ from dgva_extraction.reference_genome import ReferenceLookupError
 from dgva_extraction.report_helpers import peak_memory_mb, write_rows
 from dgva_extraction.sample_routing import (SAMPLE_HEADER_KEY, CopyNumberError, SampleRouter, VcfSample,
                                             file_name_part, sample_header_value)
+from dgva_extraction.variant_counts import FILE_SUFFIX, SUBMITTED, VariantCounter, count_rows, write_counts
 from dgva_extraction.vcf_writer import HandlePool, StudyVcfWriter, VcfLineBuilder
 
 logger = log_cfg.get_logger(__name__)
@@ -66,6 +70,8 @@ class StudyExtraction:
         # Calls writer label -> the description IDs its header describes: its own and its records' validations.
         self.described = {}
         self.router = None
+        # Each record written, once however many sample VCFs it went to.
+        self.all_vcfs = VariantCounter()
 
     def run(self, reader):
         """Read and write every record; returns the exit status (1 when a record was refused)."""
@@ -87,7 +93,8 @@ class StudyExtraction:
         self.router = SampleRouter(reader.study_samples, PloidyMap.load(), reader.taxonomy_id, self.genome)
         for record in records:
             if record.kind.value == 'region':
-                self.writer_for(record).write(record)
+                if self.writer_for(record).write(record) is not None:
+                    self.all_vcfs.add(record)
             else:
                 self.write_call(record)
 
@@ -99,8 +106,9 @@ class StudyExtraction:
             targets = self.router.targets(record) or [None]
             self.writer_for(record, targets[0]).refuse(record, SAMPLE_ROUTING_ERRORS[type(error)], str(error))
             return
-        for sample, sample_record in per_sample:
-            self.writer_for(sample_record, sample).write(sample_record)
+        lines = [self.writer_for(sample_record, sample).write(sample_record) for sample, sample_record in per_sample]
+        if any(line is not None for line in lines):
+            self.all_vcfs.add(record)
 
     def writer_for(self, record, sample=None):
         if record.kind.value == 'region':
@@ -159,9 +167,20 @@ class StudyExtraction:
         for writer in self.writers.values():
             writer.abort()
 
+    def write_variant_counts(self, category):
+        """<prefix>[.remapped].variant_counts.tsv: records and variants per VCF written, then over all of them; no
+        row when no VCF was written (a refused record fails the study)."""
+        written = [writer for writer in self.writers.values() if writer.written_file]
+        rows = count_rows(self.study, self.assembly, category,
+                          [(os.path.basename(writer.output_path), writer.statistics.variants) for writer in written],
+                          self.all_vcfs if written else VariantCounter())
+        write_counts(f'{self.prefix}{self.file_part}{FILE_SUFFIX}', rows)
+
     def write_reports(self, reader, started):
-        """The side list and the statistics file: per VCF, then the reader's counts and the run's figures."""
+        """The side list, the variant counts and the statistics file: per VCF, then the reader's counts and the run's
+        figures."""
         write_side_list(self.prefix + '.side_list.tsv', reader.side_list)
+        self.write_variant_counts(SUBMITTED)
         with open(self.prefix + '.stats.tsv', 'w') as handle:
             handle.write('file\tcategory\tvalue\tcount\n')
             for label, writer in sorted(self.writers.items()):
