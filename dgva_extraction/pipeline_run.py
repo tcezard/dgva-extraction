@@ -14,7 +14,7 @@ from typing import Callable, Dict, List, Optional
 import yaml
 from ebi_eva_common_pyutils.logger import logging_config as log_cfg
 
-from dgva_extraction import pipeline_status, variant_counts
+from dgva_extraction import pipeline_status, study_package, variant_counts
 from dgva_extraction.config import CONFIG_ENVIRONMENT_VARIABLE, PipelineConfig
 
 logger = log_cfg.get_logger(__name__)
@@ -24,7 +24,8 @@ RUN_PARAMS_FILE = 'run_params.yml'
 STUDIES_FILE = 'studies.txt'
 TRACE_FILE = os.path.join('pipeline_info', 'trace.tsv')
 STATUS_DIR = 'status'
-PLAN_DIR = 'plan'
+# PLAN_RUN publishes its 'plan' directory into <output_dir>/plan/.
+PLAN_DIR = os.path.join('plan', 'plan')
 # The directories the pipeline publishes the extract and remappings outputs to (nextflow/modules/extraction.nf).
 PUBLISHED_COUNTS_DIRS = ('extraction', 'remappings')
 WORK_DIR = 'work'
@@ -109,16 +110,33 @@ def check_resumable(params_path, params):
                        f'options, or use another output directory')
 
 
-def final_status_record(output_dir):
+def final_status_record(output_dir, replacing_rows=()):
     """The status record again, after Nextflow has exited: the trace is then complete, so a step killed by the
-    executor on its last try is recorded even when it ended after the in-run STATUS_RECORD."""
+    executor on its last try is recorded even when it ended after the in-run STATUS_RECORD. replacing_rows: the
+    package step's rows."""
     steps = os.path.join(output_dir, STATUS_DIR, 'status_steps.tsv')
     trace = os.path.join(output_dir, TRACE_FILE)
     if not os.path.exists(steps):
         return None
     return pipeline_status.write_status_record(
         [steps], os.path.join(output_dir, STATUS_DIR), os.path.join(output_dir, PLAN_DIR),
-        trace_path=trace if os.path.exists(trace) else None)
+        trace_path=trace if os.path.exists(trace) else None, replacing_rows=replacing_rows)
+
+
+def package_studies(output_dir, studies=None):
+    """Package a finished run's studies (study_package) and put the package step in its status record, replacing
+    the step's earlier rows; returns the package step's rows, or None when the run has no status record."""
+    if not os.path.exists(os.path.join(output_dir, STATUS_DIR, 'status_studies.tsv')):
+        return None
+    rows = study_package.write_packages(output_dir, studies)
+    final_status_record(output_dir, rows)
+    return rows
+
+
+def package_summary(rows):
+    failed = sorted(row['study'] for row in rows if row['state'] != 'ok')
+    return (f'{len(rows) - len(failed)} studies packaged' +
+            (f', {len(failed)} failed ({", ".join(failed[:10])})' if failed else ''))
 
 
 def run(options: RunOptions, pipeline: PipelineConfig, config_path, check_privileges: Callable[[], None],
