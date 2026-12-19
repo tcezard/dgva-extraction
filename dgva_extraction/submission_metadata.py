@@ -23,8 +23,8 @@ from dataclasses import dataclass, field
 from typing import Dict, Iterable, List, Optional, Set
 
 from dgva_extraction.biosample_lookup import BioSampleLookup
-from dgva_extraction.experiment_descriptions import (CALLING_TYPES, CALLS_DESCRIPTION_KEY, VALUE_SEPARATOR,
-                                                    Descriptions, description_sort_key)
+from dgva_extraction.experiment_descriptions import (CALLING_TYPES, DESCRIPTION_KEY, VALUE_SEPARATOR, Descriptions,
+                                                     calling_description_of_headers, description_sort_key)
 from dgva_extraction.reference_genome import parse_report_header
 from dgva_extraction.sample_routing import (SAMPLE, SAMPLE_HEADER_KEY, SAMPLESET, placeholder_description,
                                             pool_description, sample_type_of_header, unspecified_name)
@@ -90,6 +90,7 @@ class VcfFile:
 def read_vcf(path) -> VcfFile:
     """The ##DGVa_* and ##SAMPLE header lines, the sample columns and the chromosomes of a VCF written by `extract`."""
     meta = {}
+    descriptions = []
     sample_type = None
     columns = []
     chromosomes = set()
@@ -99,6 +100,8 @@ def read_vcf(path) -> VcfFile:
                 key, _, value = line[2:].rstrip('\n').partition('=')
                 if key == SAMPLE_HEADER_KEY:
                     sample_type = sample_type_of_header(value)
+                elif key == DESCRIPTION_KEY:
+                    descriptions.append(value)
                 # A structured line (the experiment descriptions) describes, it isn't one value per file.
                 elif key.startswith('DGVa_') and not value.startswith('<'):
                     meta[key] = value
@@ -110,7 +113,11 @@ def read_vcf(path) -> VcfFile:
         raise MetadataError(f'{path} has no ##DGVa_assembly or ##DGVa_records line: not written by extract')
     if meta.get('DGVa_placements') == REMAPPED:
         raise MetadataError(f'{path} holds DGVa\'s remapped placements: never submitted (decision D3)')
-    return VcfFile(path, meta['DGVa_assembly'], meta['DGVa_records'], meta.get(CALLS_DESCRIPTION_KEY),
+    calling = calling_description_of_headers(descriptions)
+    if meta['DGVa_records'] == 'calls' and len(calling) != 1:
+        raise MetadataError(f'{path}: {len(calling)} ##{DESCRIPTION_KEY} lines of a calling type '
+                            f'({", ".join(CALLING_TYPES)}): a calls VCF written by extract has one, its own')
+    return VcfFile(path, meta['DGVa_assembly'], meta['DGVa_records'], calling[0] if len(calling) == 1 else None,
                    # the sample's exact name is its column: the ##SAMPLE ID may be in its file-name form
                    columns[0] if sample_type and columns else None, sample_type, columns, chromosomes)
 
@@ -391,7 +398,7 @@ class MetadataBuilder:
         groups = defaultdict(list)
         for vcf in self.files:
             if vcf.records == 'calls' and not vcf.description:
-                raise MetadataError(f'{vcf.path} has no ##{CALLS_DESCRIPTION_KEY} line')
+                raise MetadataError(f'{vcf.path} has no ##{DESCRIPTION_KEY} line of a calling type')
             groups[self.alias_of(vcf)].append(vcf)
         order = sorted(groups, key=lambda alias: (groups[alias][0].assembly, groups[alias][0].records != 'regions',
                                                   description_sort_key(groups[alias][0].description or 'D0')))

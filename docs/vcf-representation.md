@@ -457,11 +457,11 @@ An experiment description ID alone (`D2`) doesn't say enough. Without the study'
 
 **Every call carries its description ID**, in INFO `EXPERIMENT_DESCRIPTION`. **A calls VCF describes its own
 description and the validation descriptions its records name**, one structured line each, in the VCF 4.4
-meta-information form. A separate line names the file's own description:
+meta-information form. The file's own description is its one line of a calling type (`Discovery` or `Genotyping`);
+the others are validations:
 
 ```
 ##INFO=<ID=EXPERIMENT_DESCRIPTION,Number=.,Type=String,Description="Experiment description of the call (D1, G1...), described by a ##DGVa_experiment_description header line">
-##DGVa_calls_experiment_description=D2
 ##DGVa_experiment_description=<ID=D2,Type=Discovery,MethodType="Oligo aCGH",AnalysisType="Probe signal intensity",Platform="ISCA 44K 024614, v2",SubmitterExperimentIds="3">
 ##DGVa_experiment_description=<ID=V1,Type=Validation,MethodType="FISH",AnalysisType="Manual observation",Platform="Not reported",SubmitterExperimentIds="62">
 #CHROM ...
@@ -470,8 +470,10 @@ meta-information form. A separate line names the file's own description:
 
 - **Why on the record: merged VCFs keep one header.** htslib's header merge (`bcf_hdr_merge`, used by `bcftools
   merge` and `concat`; tried 2026-12-16) behaves this way:
-  - for a plain line, it keeps the first file's value. Merging `nstd37`'s `D1` and `D2` files leaves
-    `##DGVa_calls_experiment_description=D1` and `##DGVa_study` of the first file only;
+  - for a plain line, it keeps the first file's value. Merging `nstd37`'s `D1` and `D2` files leaves the
+    `##DGVa_study` of the first file only, and left `##DGVa_calls_experiment_description=D1` while that line was
+    written. It named the file's own description, and was dropped (2026-12-19): it repeated the one calling-type
+    line, and a merge made it wrong for half the records;
   - for a structured line, it keeps the first one of each ID. Within a study the IDs differ, so the merged header
     describes every description involved. Across studies they clash (each study has a `D1` and a `V1`): the second
     study's lines are dropped without a warning, and its `VALIDATION_RESULT=V1:...` then reads as the first study's
@@ -503,8 +505,8 @@ meta-information form. A separate line names the file's own description:
   paragraph-long merging protocols); inside quotes these parse. Unquoted, a comma makes the file invalid for
   vcf_validator ("Error in meta-data section"). The longest line is about 3 KB (`estd20` `D1`).
 - **Key names:** `##DGVa_experiment_description` is the structured line, the VCF convention for a described type
-  (as `##INFO=<ID=...>`). The file's own ID is `##DGVa_calls_experiment_description`, which
-  `submission_metadata.read_vcf()` reads; it skips the structured lines.
+  (as `##INFO=<ID=...>`). `submission_metadata.read_vcf()` takes the file's own description from its one line of a
+  calling type, and fails a calls VCF with none or several (a merged file).
 - **The remappings files** carry the same lines, since they are written by the same code (`docs/remappings.md`).
 - **Not `##META`/`##SAMPLE` (VCF 4.4, section 1.4.8).** In the spec, `##META` declares the fields, and their allowed
   values, that the `##SAMPLE` lines use. `##SAMPLE` describes one sample column. Neither fits:
