@@ -88,7 +88,8 @@ class VcfFile:
 
 
 def read_vcf(path) -> VcfFile:
-    """The ##DGVa_* and ##SAMPLE header lines, the sample columns and the chromosomes of a VCF written by `extract`."""
+    """The ##reference (the assembly accession), ##DGVa_*, ##DGVa_experiment_description and ##SAMPLE header lines,
+    the sample columns and the chromosomes of a VCF written by `extract`."""
     meta = {}
     descriptions = []
     sample_type = None
@@ -102,6 +103,8 @@ def read_vcf(path) -> VcfFile:
                     sample_type = sample_type_of_header(value)
                 elif key == DESCRIPTION_KEY:
                     descriptions.append(value)
+                elif key == 'reference':
+                    meta[key] = value
                 # A structured line (the experiment descriptions) describes, it isn't one value per file.
                 elif key.startswith('DGVa_') and not value.startswith('<'):
                     meta[key] = value
@@ -109,15 +112,15 @@ def read_vcf(path) -> VcfFile:
                 columns = line.rstrip('\n').split('\t')[9:]
             else:
                 chromosomes.add(line.split('\t', 1)[0])
-    if 'DGVa_assembly' not in meta or 'DGVa_records' not in meta:
-        raise MetadataError(f'{path} has no ##DGVa_assembly or ##DGVa_records line: not written by extract')
+    if 'reference' not in meta or 'DGVa_records' not in meta:
+        raise MetadataError(f'{path} has no ##reference or ##DGVa_records line: not written by extract')
     if meta.get('DGVa_placements') == REMAPPED:
         raise MetadataError(f'{path} holds DGVa\'s remapped placements: never submitted (decision D3)')
     calling = calling_description_of_headers(descriptions)
     if meta['DGVa_records'] == 'calls' and len(calling) != 1:
         raise MetadataError(f'{path}: {len(calling)} ##{DESCRIPTION_KEY} lines of a calling type '
                             f'({", ".join(CALLING_TYPES)}): a calls VCF written by extract has one, its own')
-    return VcfFile(path, meta['DGVa_assembly'], meta['DGVa_records'], calling[0] if len(calling) == 1 else None,
+    return VcfFile(path, meta['reference'], meta['DGVa_records'], calling[0] if len(calling) == 1 else None,
                    # the sample's exact name is its column: the ##SAMPLE ID may be in its file-name form
                    columns[0] if sample_type and columns else None, sample_type, columns, chromosomes)
 

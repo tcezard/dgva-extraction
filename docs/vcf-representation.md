@@ -256,6 +256,9 @@ call carries its description ID, and each calls VCF describes it ("Experiment de
 | one VCF per sampleset pseudo-sample (sprint 4) | the calls linked only to that sampleset, whether or not the study also has individual samples | `genotype` | the calls analysis |
 | `<study>_unspecified_samples` pseudo-sample VCF (sprint 4) | the calls with neither a sample nor a sampleset, in a study whose other calls have one | `genotype` | the calls analysis |
 
+- **Header lines naming the file:** `##reference=<assembly accession>` (the database's, as in the file name),
+  `##DGVa_study=<study>` and `##DGVa_records=regions|calls`; `metadata` reads `##reference` and `##DGVa_records`.
+  The assembly was also in `##DGVa_assembly`, a copy of `##reference`, dropped on 2026-12-19.
 - **`AF` is never invented.** A VCF with no sample columns gets `AF=.` on every line where DGVa has no frequency
   (the writer adds it). A mock `AF=1` was rejected: it would state that every copy carries the variant.
 - **One VCF per sample** avoids millions of empty sample cells (`estd214`: about 6.9 M calls × 2,500 samples), since

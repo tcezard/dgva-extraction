@@ -54,8 +54,8 @@ SUMMARY_COLUMNS = ('study', 'assembly', 'assembly_name', 'remapped_placements', 
                    'withdrawn_placements', 'refseq_copies', 'records_written', 'side_list', 'vcfs')
 # The VCF header says what the file is: not submitted data. `metadata` refuses a VCF with DGVa_placements=remapped.
 REMAPPED_META = (('DGVa_placements', REMAPPED),
-                 ('DGVa_remapped_placements', 'Placements computed by DGVa or NCBI remapping from the submitted '
-                                              'placements. Not submitted data: never submitted to EVA (decision D3)'))
+                 ('DGVa_remapped_placements', 'Placements computed by DGVa or NCBI by remapping the submitter\'s '
+                                              'placements to this assembly'))
 
 
 def _regions_first(item):

@@ -130,7 +130,7 @@ class StudyExtraction:
     def _new_writer(self, label, path, kind, extra_meta=(), line_builder=None):
         self.writers[label] = StudyVcfWriter(
             path, line_builder or self.builder, reference_name=self.assembly,
-            meta_lines=[('DGVa_study', self.study), ('DGVa_assembly', self.assembly), ('DGVa_records', kind),
+            meta_lines=[('DGVa_study', self.study), ('DGVa_records', kind),
                         *self.meta_lines, *extra_meta],
             source=self.source, handle_pool=self.pool)
         return self.writers[label]

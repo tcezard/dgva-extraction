@@ -430,7 +430,7 @@ def sample_records():
 def write_vcf(genome, path, records, samples=('S1', 'S2')):
     builder = VcfLineBuilder(genome, samples=list(samples))
     with StudyVcfWriter(str(path), builder, reference_name='GCA_TEST.1',
-                        meta_lines=[('DGVa_study', 'estd1'), ('DGVa_assembly', 'GCA_TEST.1')]) as writer:
+                        meta_lines=[('DGVa_study', 'estd1')]) as writer:
         for record in records:
             writer.write(record)
         return writer.finish()

@@ -91,7 +91,7 @@
   field: INFO
   number: 1
   type: String
-  description: 'Variant type given by the submitter, when it differs from the DGVa type beyond case and separators'
+  description: 'Variant type given by the submitter, where it differs from the DGVa type'
   source: 'VARIANT_CALL.SUBMITTER_VARIANT_CALL_TYPE, VARIANT_REGION.SUBMITTER_VARIANT_REGION_TYPE (gap rows 86, 108)'
   reserved: false
   status: agreed
@@ -121,7 +121,7 @@
   field: INFO
   number: 1
   type: String
-  description: 'DGVa placement method, written when it is not Submitted genomic (for example Submitted cytogenetic, where the coordinates were computed by NCBI from the cytoband)'
+  description: 'DGVa placement method; absent means Submitted genomic (for example Submitted cytogenetic, where the coordinates were computed by NCBI from the cytoband)'
   source: 'VARIANT_PLACEMENT_METHOD.VARIANT_PLACEMENT_METHOD. The study default goes in the metadata (sprint 4)'
   reserved: false
   status: agreed
@@ -264,7 +264,7 @@
   field: INFO
   number: 1
   type: Float
-  description: 'Score of the remapping that placed the variant on this assembly (remappings file only)'
+  description: 'Score of the remapping that placed the variant on this assembly'
   source: 'VARIANT_PLACEMENT_REMAP.REMAP_SCORE. Remapped placements only'
   reserved: false
   status: proposed
@@ -274,7 +274,7 @@
   field: INFO
   number: 1
   type: String
-  description: 'NCBI Remapper pass that placed the variant on this assembly: First Pass or Second Pass (remappings file only)'
+  description: 'NCBI Remapper pass that placed the variant on this assembly: First Pass or Second Pass'
   source: 'VARIANT_PLACEMENT_ALIGN.ALIGNMENT. Remapped placements only'
   reserved: false
   status: proposed
@@ -284,7 +284,7 @@
   field: INFO
   number: 0
   type: Flag
-  description: 'The remapping placed the variant on another chromosome than the submitted placement (remappings file only)'
+  description: 'The remapping placed the variant on another chromosome than the submitted placement'
   source: 'VAR_PLAC_REMAP_DIFF_CHR.REMAP_DIFF_CHR (gap row 118), always 1. Remapped placements only'
   reserved: false
   status: proposed
@@ -294,7 +294,7 @@
   field: INFO
   number: 0
   type: Flag
-  description: 'Best of the remapped placements of a cluster (remappings file only)'
+  description: 'Best of the remapped placements of a cluster'
   source: 'VAR_PLAC_REMAP_BEST_CLUST.REMAP_BEST_WITHIN_CLUSTER (gap row 117), always 1. Remapped placements only'
   reserved: false
   status: proposed
@@ -314,7 +314,7 @@
   field: INFO
   number: .
   type: String
-  description: 'Result of each validation of the variant, as experiment:result, the experiment being described in the metadata'
+  description: 'Result of each validation of the variant, as description:result (V1:Pass), the description given in a ##DGVa_experiment_description header line'
   source: 'VARIANT_CALL_VALIDATION.VALIDATION_RESULT (gap row 91): Pass, Fail or Inconclusive, one per validation. Used instead of the reserved VALIDATED flag, which can only say Pass (16% of the 2,992,979 results are Fail or Inconclusive; decided 2026-11-20). Each value is <experiment description ID>:<result>, the ID of the merged validation experiment description in the metadata (decided 2026-11-20)'
   reserved: false
   status: agreed
@@ -324,7 +324,7 @@
   field: INFO
   number: 1
   type: String
-  description: 'Sequence submitted for the variant that cannot be written as an allele'
+  description: 'Sequence given by the submitter, as submitted; its meaning depends on the variant type'
   source: 'VARIANT_CALL_SEQUENCE.VARIANT_CALL_SEQ, when it is not an allele (gap row 89)'
   reserved: false
   status: agreed

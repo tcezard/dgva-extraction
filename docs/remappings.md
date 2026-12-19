@@ -48,7 +48,7 @@ placements is.
 What tells the files apart from submitted VCFs:
 - their names have `.remapped.` (`<study>_<assembly>.<sample>.remapped.calls.vcf`);
 - their header has `##DGVa_placements=remapped` and `##DGVa_remapped_placements=Placements computed by DGVa or NCBI
-  remapping from the submitted placements. Not submitted data: never submitted to EVA (decision D3)`, with
+  by remapping the submitter's placements to this assembly`, with
   `##DGVa_records=regions` or `calls` as in a submitted VCF;
 - every record has `PLACEMENT_METHOD=Remapped`.
 

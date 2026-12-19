@@ -21,7 +21,7 @@ REPORT_HEADER = """# Assembly name:  GRCh37
 
 
 def vcf(tmp_path, name, records='calls', description='D1', sample=None, sample_type=None, chromosomes=('NC_1',)):
-    lines = ['##fileformat=VCFv4.4', '##DGVa_study=estd1', f'##DGVa_assembly={ASSEMBLY}', f'##DGVa_records={records}']
+    lines = ['##fileformat=VCFv4.4', '##DGVa_study=estd1', f'##reference={ASSEMBLY}', f'##DGVa_records={records}']
     if records == 'calls':
         # as extract writes them: the file's own description (a calling type) and a validation its records name
         if description:

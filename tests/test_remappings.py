@@ -173,7 +173,8 @@ def test_remappings_write_labelled_regions_and_calls_vcfs_per_assembly_and_accou
     for vcf, kind in ((calls, 'calls'), (regions, 'regions')):
         text = vcf.read_text()
         assert f'##DGVa_records={kind}' in text and '##DGVa_placements=remapped' in text
-        assert 'Not submitted data' in text
+        assert ("##DGVa_remapped_placements=Placements computed by DGVa or NCBI by remapping the submitter's "
+                "placements to this assembly\n") in text
         assert all('PLACEMENT_METHOD=Remapped' in line[7] and 'REMAP_SCORE=0.98' in line[7]
                    for line in vcf_lines(vcf))
         errors = vcf_validator_errors(str(vcf))
