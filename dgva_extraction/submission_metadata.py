@@ -23,11 +23,12 @@ from dataclasses import dataclass, field
 from typing import Dict, Iterable, List, Optional, Set
 
 from dgva_extraction.biosample_lookup import BioSampleLookup
-from dgva_extraction.experiment_descriptions import (CALLING_TYPES, CALLS_DESCRIPTION_KEY, VALUE_SEPARATOR,
-                                                    Descriptions, description_sort_key)
+from dgva_extraction.experiment_descriptions import (CALLING_TYPES, DESCRIPTION_KEY, VALUE_SEPARATOR, Descriptions,
+                                                     calling_description_of_headers, description_sort_key)
 from dgva_extraction.reference_genome import parse_report_header
 from dgva_extraction.sample_routing import (SAMPLE, SAMPLE_HEADER_KEY, SAMPLESET, placeholder_description,
-                                            pool_description, sample_type_of_header, unspecified_name)
+                                            known_sampleset_size, pool_description, sample_type_of_header,
+                                            unspecified_name)
 from dgva_extraction.study_reader import REMAPPED, REMAPPED_FILE_PART
 
 SCHEMA_URL = 'https://raw.githubusercontent.com/EBIvariation/eva-sub-cli/refs/tags/v0.7.1/eva_sub_cli/etc/eva_schema.json'
@@ -88,8 +89,10 @@ class VcfFile:
 
 
 def read_vcf(path) -> VcfFile:
-    """The ##DGVa_* and ##SAMPLE header lines, the sample columns and the chromosomes of a VCF written by `extract`."""
+    """The ##reference (the assembly accession), ##DGVa_*, ##DGVa_experiment_description and ##SAMPLE header lines,
+    the sample columns and the chromosomes of a VCF written by `extract`."""
     meta = {}
+    descriptions = []
     sample_type = None
     columns = []
     chromosomes = set()
@@ -99,6 +102,10 @@ def read_vcf(path) -> VcfFile:
                 key, _, value = line[2:].rstrip('\n').partition('=')
                 if key == SAMPLE_HEADER_KEY:
                     sample_type = sample_type_of_header(value)
+                elif key == DESCRIPTION_KEY:
+                    descriptions.append(value)
+                elif key == 'reference':
+                    meta[key] = value
                 # A structured line (the experiment descriptions) describes, it isn't one value per file.
                 elif key.startswith('DGVa_') and not value.startswith('<'):
                     meta[key] = value
@@ -106,11 +113,15 @@ def read_vcf(path) -> VcfFile:
                 columns = line.rstrip('\n').split('\t')[9:]
             else:
                 chromosomes.add(line.split('\t', 1)[0])
-    if 'DGVa_assembly' not in meta or 'DGVa_records' not in meta:
-        raise MetadataError(f'{path} has no ##DGVa_assembly or ##DGVa_records line: not written by extract')
+    if 'reference' not in meta or 'DGVa_records' not in meta:
+        raise MetadataError(f'{path} has no ##reference or ##DGVa_records line: not written by extract')
     if meta.get('DGVa_placements') == REMAPPED:
         raise MetadataError(f'{path} holds DGVa\'s remapped placements: never submitted (decision D3)')
-    return VcfFile(path, meta['DGVa_assembly'], meta['DGVa_records'], meta.get(CALLS_DESCRIPTION_KEY),
+    calling = calling_description_of_headers(descriptions)
+    if meta['DGVa_records'] == 'calls' and len(calling) != 1:
+        raise MetadataError(f'{path}: {len(calling)} ##{DESCRIPTION_KEY} lines of a calling type '
+                            f'({", ".join(CALLING_TYPES)}): a calls VCF written by extract has one, its own')
+    return VcfFile(path, meta['reference'], meta['DGVa_records'], calling[0] if len(calling) == 1 else None,
                    # the sample's exact name is its column: the ##SAMPLE ID may be in its file-name form
                    columns[0] if sample_type and columns else None, sample_type, columns, chromosomes)
 
@@ -391,7 +402,7 @@ class MetadataBuilder:
         groups = defaultdict(list)
         for vcf in self.files:
             if vcf.records == 'calls' and not vcf.description:
-                raise MetadataError(f'{vcf.path} has no ##{CALLS_DESCRIPTION_KEY} line')
+                raise MetadataError(f'{vcf.path} has no ##{DESCRIPTION_KEY} line of a calling type')
             groups[self.alias_of(vcf)].append(vcf)
         order = sorted(groups, key=lambda alias: (groups[alias][0].assembly, groups[alias][0].records != 'regions',
                                                   description_sort_key(groups[alias][0].description or 'D0')))
@@ -554,7 +565,7 @@ class MetadataBuilder:
     def sampleset_characteristics(self, name, row):
         if row is None:
             raise MetadataError(f'{self.study}: VCF sampleset {name!r} is not in DGVA_SAMPLESET')
-        size = row.get('sampleset_size')
+        size = known_sampleset_size(row.get('sampleset_size'))
         taxonomy_id = row.get('taxonomy_id') if row.get('taxonomy_count') == 1 else None
         taxonomy, species = self.taxonomy(taxonomy_id, None)
         characteristics = {
@@ -565,8 +576,9 @@ class MetadataBuilder:
         for key, column in (('sampleset name', 'sampleset_name'), ('sampleset size', 'sampleset_size'),
                             ('sampleset type', 'sampleset_type'), ('sex', 'sampleset_sex'),
                             ('population', 'sampleset_population'), ('sampleset description', 'sampleset_description')):
-            if row.get(column) not in (None, ''):
-                characteristics[key] = _text(row[column])
+            value = size if column == 'sampleset_size' else row.get(column)
+            if value not in (None, ''):
+                characteristics[key] = _text(value)
         phenotypes = [item['sampleset_pheno_description'].strip() for item in self.rows.sampleset_phenotypes
                       if item['sampleset_id'] == row['sampleset_id'] and item['sampleset_pheno_description']]
         if phenotypes:

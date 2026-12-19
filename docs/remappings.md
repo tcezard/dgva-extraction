@@ -48,7 +48,7 @@ placements is.
 What tells the files apart from submitted VCFs:
 - their names have `.remapped.` (`<study>_<assembly>.<sample>.remapped.calls.vcf`);
 - their header has `##DGVa_placements=remapped` and `##DGVa_remapped_placements=Placements computed by DGVa or NCBI
-  remapping from the submitted placements. Not submitted data: never submitted to EVA (decision D3)`, with
+  by remapping the submitter's placements to this assembly`, with
   `##DGVa_records=regions` or `calls` as in a submitted VCF;
 - every record has `PLACEMENT_METHOD=Remapped`.
 
@@ -70,8 +70,8 @@ the assembly unit follow from `EVENT` and from the contig, as for submitted plac
 
 The files are split as the submitted VCFs are, by the same code (`study_extraction.py`): regions apart from calls,
 and the calls per experiment description and, when they have samples, per sample, with the sample's genotype and
-copy number. So each remapped calls VCF matches a submitted one, the `##DGVa_calls_experiment_description`,
-`##DGVa_experiment_description` and `##SAMPLE` lines included. In one file, a call and its identical region
+copy number. So each remapped calls VCF matches a submitted one, the `##DGVa_experiment_description` and `##SAMPLE`
+lines included. In one file, a call and its identical region
 (`Identical to variant call`), or the calls of two samples at one position, would be duplicated records, which
 vcf_validator refuses for breakends (`nstd106`, `nstd107`, `nstd133`). A call that can't be split by sample is refused, as in `extract`.
 

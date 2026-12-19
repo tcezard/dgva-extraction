@@ -8,8 +8,8 @@ The files are:
   decides).
 A file part (".remapped" for the remappings files) goes before the kind: <...>.remapped.calls.vcf.
 
-Every calls VCF names its own experiment description (##DGVa_calls_experiment_description) and describes it and the
-validation descriptions its records name (##DGVa_experiment_description=<ID=...>).
+Every calls VCF describes its own experiment description and the validation descriptions its records name
+(##DGVa_experiment_description=<ID=...>); its own is the one of a calling type (Discovery or Genotyping).
 
 A writer is created when its first record comes. One refused record fails the study: no VCF is written.
 """
@@ -18,7 +18,6 @@ import time
 
 from ebi_eva_common_pyutils.logger import logging_config as log_cfg
 
-from dgva_extraction.experiment_descriptions import CALLS_DESCRIPTION_KEY
 from dgva_extraction.genotype import GenotypeError, PloidyMap
 from dgva_extraction.extraction_errors import ExtractionError
 from dgva_extraction.study_reader import write_side_list
@@ -113,7 +112,7 @@ class StudyExtraction:
         several = len(self.calling_descriptions) > 1
         label = f'calls_{description}' if several else 'calls'
         path = f'{self.prefix}_{description}' if several else self.prefix
-        extra_meta = [(CALLS_DESCRIPTION_KEY, description)]
+        extra_meta = []
         line_builder = None
         if sample is not None:
             label += f'.{file_name_part(sample)}'
@@ -131,7 +130,7 @@ class StudyExtraction:
     def _new_writer(self, label, path, kind, extra_meta=(), line_builder=None):
         self.writers[label] = StudyVcfWriter(
             path, line_builder or self.builder, reference_name=self.assembly,
-            meta_lines=[('DGVa_study', self.study), ('DGVa_assembly', self.assembly), ('DGVa_records', kind),
+            meta_lines=[('DGVa_study', self.study), ('DGVa_records', kind),
                         *self.meta_lines, *extra_meta],
             source=self.source, handle_pool=self.pool)
         return self.writers[label]

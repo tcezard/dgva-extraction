@@ -21,12 +21,13 @@ REPORT_HEADER = """# Assembly name:  GRCh37
 
 
 def vcf(tmp_path, name, records='calls', description='D1', sample=None, sample_type=None, chromosomes=('NC_1',)):
-    lines = ['##fileformat=VCFv4.4', '##DGVa_study=estd1', f'##DGVa_assembly={ASSEMBLY}', f'##DGVa_records={records}']
+    lines = ['##fileformat=VCFv4.4', '##DGVa_study=estd1', f'##reference={ASSEMBLY}', f'##DGVa_records={records}']
     if records == 'calls':
-        lines.append(f'##DGVa_calls_experiment_description={description}')
-        # the study's descriptions, as extract writes them: they don't change the file's own description
-        lines += [f'##DGVa_experiment_description=<ID={other},Type=Discovery,SubmitterExperimentIds="1">'
-                  for other in ('D1', 'D2')]
+        # as extract writes them: the file's own description (a calling type) and a validation its records name
+        if description:
+            lines.append(f'##DGVa_experiment_description=<ID={description},Type=Discovery,SubmitterExperimentIds="1">')
+        lines.append('##DGVa_experiment_description=<ID=V1,Type=Validation,MethodType="FISH, PCR",'
+                     'SubmitterExperimentIds="2">')
     if sample:
         lines.append(f'##SAMPLE={sample_header_value("estd1", VcfSample(sample, sample_type, None, None, 1))}')
     header = '#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO'
@@ -254,3 +255,26 @@ def test_refseq_only_assembly_is_refused(tmp_path):
                       '# RefSeq assembly accession: GCF_000001405.12\n')
     with pytest.raises(RefSeqOnlyAssembly):
         Assembly.from_report('GCF_000001405.12', str(report), 'genome.fna')
+
+
+def test_a_calls_vcf_s_own_description_is_its_one_line_of_a_calling_type(tmp_path):
+    assert vcf(tmp_path, 'a.calls.vcf', description='G2').description == 'G2'
+    assert vcf(tmp_path, 'b.regions.vcf', records='regions').description is None
+    with pytest.raises(MetadataError, match='0 ##DGVa_experiment_description lines of a calling type'):
+        vcf(tmp_path, 'c.calls.vcf', description=None)
+
+
+@pytest.mark.parametrize('size, description, characteristic', [
+    (0, 'a pool of samples,', None),
+    (52.0, 'a pool of 52 samples,', [{'text': '52'}]),
+])
+def test_a_sampleset_size_of_0_is_left_out_and_a_whole_size_has_no_decimals(tmp_path, size, description,
+                                                                           characteristic):
+    files = [vcf(tmp_path, 'estd1_a.3.calls.vcf', sample='3', sample_type='sampleset')]
+    sampleset = {'sampleset_id': 30, 'submitter_sampleset_id': '3', 'sampleset_name': 'Cases', 'sampleset_size': size,
+                 'sampleset_type': None, 'sampleset_sex': None, 'sampleset_population': None,
+                 'sampleset_description': None, 'taxonomy_id': 9606, 'taxonomy_count': 1}
+    document, _ = build(tmp_path, files, rows(samplesets=[sampleset]), {'3': {'link_id': '30'}})
+    characteristics = document['sample'][0]['bioSampleObject']['characteristics']
+    assert description in characteristics['description'][0]['text']
+    assert characteristics.get('sampleset size') == characteristic

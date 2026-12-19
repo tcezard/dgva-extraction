@@ -73,12 +73,17 @@ def sample_description(study, name):
     return f'DGVa sample {name} of study {study}'
 
 
+def known_sampleset_size(size):
+    """The sampleset's size, or None when DGVa has none: empty, or 0 (the value DGVa holds for an unknown size)."""
+    if size in (None, '') or float(size) == 0:
+        return None
+    return int(size) if float(size).is_integer() else size
+
+
 def pool_description(study, name, size):
     """A sampleset pseudo-sample, in the VCF and in the eva-sub-cli metadata JSON."""
-    if size in (None, ''):
-        pool = 'a pool of samples'
-    else:
-        pool = f'a pool of {int(size) if float(size).is_integer() else size} samples'
+    size = known_sampleset_size(size)
+    pool = 'a pool of samples' if size is None else f'a pool of {size} samples'
     return (f'DGVa sampleset {name} of study {study}: {pool}, not an individual. Its calls were submitted for the '
             f'sampleset without an individual sample.')
 
@@ -97,7 +102,8 @@ def sample_header_value(study, sample: 'VcfSample', sampleset: Optional[dict] = 
     if header_id != sample.name:
         fields.append(f'SampleName={quote_header_text(sample.name)}')
     if sample.sample_type == SAMPLESET:
-        row = sampleset or {}
+        row = dict(sampleset or {})
+        row['sampleset_size'] = known_sampleset_size(row.get('sampleset_size'))
         fields += [f'{label}={pool_field_text(column, row[column])}' for label, column in POOL_FIELDS
                    if row.get(column) not in (None, '')]
         description = pool_description(study, sample.name, row.get('sampleset_size'))

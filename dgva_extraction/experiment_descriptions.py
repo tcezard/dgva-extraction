@@ -10,6 +10,7 @@ the validation descriptions its records name, one ##DGVa_experiment_description=
 (docs/vcf-representation.md, "Experiment descriptions in the calls VCF"). The metadata JSON and the DGVa JSON
 describe them with the same fields, and the three join several values with VALUE_SEPARATOR.
 """
+import re
 from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import Dict, Iterable, List
@@ -28,8 +29,8 @@ VALUE_SEPARATOR = ' | '
 # The VCF header line's field for each part.
 HEADER_FIELDS = (('MethodType', 'method_type'), ('AnalysisType', 'analysis_type'),
                  ('DetectionMethod', 'detection_method'), ('Platform', 'platform_name'))
-# The calls VCF header keys: the file's own description, and the structured line of each description of the study.
-CALLS_DESCRIPTION_KEY = 'DGVa_calls_experiment_description'
+# The calls VCF header key: one structured line per description the file uses. The file's own description is the one
+# line of a calling type (Discovery, Genotyping); the others are the validations its records name.
 DESCRIPTION_KEY = 'DGVa_experiment_description'
 
 
@@ -159,6 +160,17 @@ class Descriptions:
         return sorted({self.description_of[item.experiment_id] for item in self.experiments.values()
                        if item.study == study and item.experiment_type in CALLING_TYPES and item.has_calls},
                       key=description_sort_key)
+
+
+def calling_description_of_headers(values):
+    """The file's own description among the values of a calls VCF's ##DGVa_experiment_description lines: the IDs
+    of the lines whose Type is a calling type. A calls VCF written by extract has exactly one."""
+    calling = []
+    for value in values:
+        fields = dict(re.findall(r'[<,](ID|Type)=([^,>]*)', value))
+        if fields.get('Type') in CALLING_TYPES and fields.get('ID'):
+            calling.append(fields['ID'])
+    return calling
 
 
 def description_sort_key(description_id):

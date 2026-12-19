@@ -130,7 +130,7 @@ def test_calls_are_split_by_experiment_description(run_extract, tmp_path):
     d1, d2 = out / 'estd1_GCA_TEST.1_D1.calls.vcf', out / 'estd1_GCA_TEST.1_D2.calls.vcf'
     assert not (out / 'estd1_GCA_TEST.1.calls.vcf').exists()
     assert vcf_ids(d1) == ['essv2', 'essv4'] and vcf_ids(d2) == ['essv3']
-    assert '##DGVa_calls_experiment_description=D2' in d2.read_text()
+    assert '##DGVa_calls_experiment_description' not in d2.read_text()
     # each calls VCF describes its own description and the validations its records name
     d1_line = ('##DGVa_experiment_description=<ID=D1,Type=Discovery,MethodType="Oligo aCGH",'
                'AnalysisType="Probe signal intensity",DetectionMethod="Log2 ratio",Platform="Agilent 244K",'
@@ -167,7 +167,8 @@ def test_single_description_keeps_the_plain_calls_file_name(run_extract, tmp_pat
     status, _ = run_extract(sample_study_rows(), tmp_path / 'out')
     assert status == 0
     calls = tmp_path / 'out' / 'estd1_GCA_TEST.1.calls.vcf'
-    assert '##DGVa_calls_experiment_description=D1' in calls.read_text()
+    assert '##DGVa_experiment_description=<ID=D1,Type=Discovery,' in calls.read_text()
+    assert '##DGVa_calls_experiment_description' not in calls.read_text()
 
 
 def sample_link(link_type, link_id, name, calls):
