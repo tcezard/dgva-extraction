@@ -320,7 +320,8 @@ Implemented in sprint 4, ticket 17 (2026-12-03, `dgva_extraction/samples.py`):
   - A `Pool` line carries the sampleset's name, size, population and sex (`metadata_samplesets.sql`, read only for a
     study with a sampleset column). A field DGVa has no value for is left out; free text is quoted.
   - The descriptions are worded as in the eva-sub-cli metadata JSON, from one place (`sample_routing.py`). A pool
-    with no size is "a pool of samples".
+    with no size is "a pool of samples": DGVa holds 0 for an unknown size (`nstd102`, `nstd45`), so a size of 0 is
+    left out too.
   - **The ID:** vcf_validator allows only letters, digits, `.`, `_`, `-` and `+` in an ID, even quoted ("Metadata ID
     contains a character different from alphanumeric, dot, underscore, dash and plus"). A sample column may hold
     other characters (`POOL A` is valid there). So such a name gets its file-name form as `ID` (`POOL_A`), already

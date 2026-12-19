@@ -262,3 +262,19 @@ def test_a_calls_vcf_s_own_description_is_its_one_line_of_a_calling_type(tmp_pat
     assert vcf(tmp_path, 'b.regions.vcf', records='regions').description is None
     with pytest.raises(MetadataError, match='0 ##DGVa_experiment_description lines of a calling type'):
         vcf(tmp_path, 'c.calls.vcf', description=None)
+
+
+@pytest.mark.parametrize('size, description, characteristic', [
+    (0, 'a pool of samples,', None),
+    (52.0, 'a pool of 52 samples,', [{'text': '52'}]),
+])
+def test_a_sampleset_size_of_0_is_left_out_and_a_whole_size_has_no_decimals(tmp_path, size, description,
+                                                                           characteristic):
+    files = [vcf(tmp_path, 'estd1_a.3.calls.vcf', sample='3', sample_type='sampleset')]
+    sampleset = {'sampleset_id': 30, 'submitter_sampleset_id': '3', 'sampleset_name': 'Cases', 'sampleset_size': size,
+                 'sampleset_type': None, 'sampleset_sex': None, 'sampleset_population': None,
+                 'sampleset_description': None, 'taxonomy_id': 9606, 'taxonomy_count': 1}
+    document, _ = build(tmp_path, files, rows(samplesets=[sampleset]), {'3': {'link_id': '30'}})
+    characteristics = document['sample'][0]['bioSampleObject']['characteristics']
+    assert description in characteristics['description'][0]['text']
+    assert characteristics.get('sampleset size') == characteristic

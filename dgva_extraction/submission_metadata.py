@@ -27,7 +27,8 @@ from dgva_extraction.experiment_descriptions import (CALLING_TYPES, DESCRIPTION_
                                                      calling_description_of_headers, description_sort_key)
 from dgva_extraction.reference_genome import parse_report_header
 from dgva_extraction.sample_routing import (SAMPLE, SAMPLE_HEADER_KEY, SAMPLESET, placeholder_description,
-                                            pool_description, sample_type_of_header, unspecified_name)
+                                            known_sampleset_size, pool_description, sample_type_of_header,
+                                            unspecified_name)
 from dgva_extraction.study_reader import REMAPPED, REMAPPED_FILE_PART
 
 SCHEMA_URL = 'https://raw.githubusercontent.com/EBIvariation/eva-sub-cli/refs/tags/v0.7.1/eva_sub_cli/etc/eva_schema.json'
@@ -564,7 +565,7 @@ class MetadataBuilder:
     def sampleset_characteristics(self, name, row):
         if row is None:
             raise MetadataError(f'{self.study}: VCF sampleset {name!r} is not in DGVA_SAMPLESET')
-        size = row.get('sampleset_size')
+        size = known_sampleset_size(row.get('sampleset_size'))
         taxonomy_id = row.get('taxonomy_id') if row.get('taxonomy_count') == 1 else None
         taxonomy, species = self.taxonomy(taxonomy_id, None)
         characteristics = {
@@ -575,8 +576,9 @@ class MetadataBuilder:
         for key, column in (('sampleset name', 'sampleset_name'), ('sampleset size', 'sampleset_size'),
                             ('sampleset type', 'sampleset_type'), ('sex', 'sampleset_sex'),
                             ('population', 'sampleset_population'), ('sampleset description', 'sampleset_description')):
-            if row.get(column) not in (None, ''):
-                characteristics[key] = _text(row[column])
+            value = size if column == 'sampleset_size' else row.get(column)
+            if value not in (None, ''):
+                characteristics[key] = _text(value)
         phenotypes = [item['sampleset_pheno_description'].strip() for item in self.rows.sampleset_phenotypes
                       if item['sampleset_id'] == row['sampleset_id'] and item['sampleset_pheno_description']]
         if phenotypes:

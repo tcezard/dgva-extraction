@@ -167,3 +167,12 @@ def test_pool_line_carries_the_sampleset_fields_it_has():
 def test_a_name_vcf_validator_refuses_as_an_id_keeps_its_exact_form_in_sample_name():
     line = sample_header_value('estd1', VcfSample('POOL A/1', SAMPLESET, 9, None, 1))
     assert line.startswith('<ID=POOL_A_1,Type=Pool,SampleName="POOL A/1",')
+
+
+def test_a_sampleset_size_of_0_is_an_unknown_size():
+    line = sample_header_value('nstd102', VcfSample('1', SAMPLESET, 1, None, 3),
+                               {'sampleset_name': 'Cases', 'sampleset_size': 0, 'sampleset_population': None,
+                                'sampleset_sex': None})
+    assert line.startswith('<ID=1,Type=Pool,SamplesetName="Cases",Description="DGVa sampleset 1 of study nstd102: a '
+                           'pool of samples, not an individual.')
+    assert 'SamplesetSize' not in line
