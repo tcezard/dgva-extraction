@@ -48,7 +48,7 @@ pytest
 ```
 
 The writer's tests run [vcf-validator](https://github.com/EBIvariation/vcf-validator) on the VCFs they write when
-`vcf_validator` is on the `PATH`. CI installs it.
+`vcf_validator` is on the `PATH`, and the merged VCFs' tests need `bcftools` and `bgzip`. CI installs them.
 
 ## Configuration and logging
 
@@ -107,6 +107,7 @@ The steps call these commands. Run one by hand only to look into a step (its com
 | `step-status` | every step, through `run_step.sh` | the status row of a step |
 | `status-record` | STATUS_RECORD | the status record of the run |
 | `variant-counts` | `run`, once Nextflow has exited | the run's records and variants, per study-assembly, study and run, by category (submitted or remapped), kind and type |
+| `merge-vcfs` | MERGE, MERGE_REMAPPED | per study-assembly, every sample and experiment description's calls in one bgzipped, indexed VCF; never submitted (`docs/pipeline.md`, "Merged VCFs") |
 | `package` | PACKAGE | one package per study: everything EVA stores for it, with a manifest and checks (`docs/pipeline.md`, "Packages") |
 
 ```bash

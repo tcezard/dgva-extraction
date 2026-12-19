@@ -26,6 +26,8 @@ run (`dgva-extraction run`) only names its studies and output directory::
         vcf_validator: /path/to/vcf_validator
         vcf_assembly_checker: /path/to/vcf_assembly_checker
         biovalidator: /path/to/biovalidator
+        bcftools: /path/to/bcftools                  # the merged VCFs
+        bgzip: /path/to/bgzip
       nextflow_config: /path/to/site.config          # optional: the site's executor and resource labels
       work_dir: /path/to/work                        # optional, default: <output_dir>/work
       database_forks: 2                              # optional: overrides of nextflow/nextflow.config
@@ -110,7 +112,7 @@ PIPELINE_VIRTUAL_ENVIRONMENTS = {
 }
 EXECUTABLES_KEY = 'executables'
 # Programs: a path, or a name found on the PATH. nextflow defaults to the one on the PATH.
-REQUIRED_EXECUTABLES = ('vcf_validator', 'vcf_assembly_checker', 'biovalidator')
+REQUIRED_EXECUTABLES = ('vcf_validator', 'vcf_assembly_checker', 'biovalidator', 'bcftools', 'bgzip')
 DEFAULT_EXECUTABLES = {'nextflow': 'nextflow'}
 PIPELINE_OPTIONAL_PATHS = ('nextflow_config', 'work_dir')
 # Overrides of the defaults in nextflow/nextflow.config, passed on as they are.

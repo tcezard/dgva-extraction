@@ -34,7 +34,8 @@ def deployment(tmp_path):
         'eva_submission_venv': str(tmp_path / 'eva-submission/venv'),
         'eva_sub_cli_venv': str(tmp_path / 'eva-sub-cli/venv'),
         'executables': {name: executable(tmp_path / 'tools' / name)
-                        for name in ('vcf_validator', 'vcf_assembly_checker', 'biovalidator')} | {'nextflow': 'sh'},
+                        for name in ('vcf_validator', 'vcf_assembly_checker', 'biovalidator', 'bcftools', 'bgzip')}
+        | {'nextflow': 'sh'},
     }
 
 

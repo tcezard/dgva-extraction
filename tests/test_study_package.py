@@ -1,4 +1,5 @@
 import csv
+import gzip
 import hashlib
 import json
 import os
@@ -33,6 +34,15 @@ def write_tsv(path, columns, rows):
 def write_vcf(directory, name, records):
     return write(os.path.join(directory, name),
                  VCF_HEADER + ''.join(f'chr1\t{100 + i}\tesv{i}\tN\t<DEL>\t.\t.\t.\n' for i in range(records)))
+
+
+def write_merged(run, name, records):
+    """A merged file as merge-vcfs writes it, for its record count (the merge itself: test_merged_vcf)."""
+    path = os.path.join(run, 'merged', STUDY, name)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with gzip.open(path, 'wt') as handle:
+        handle.write(VCF_HEADER + ''.join(f'chr1\t{100 + i}\tesv{i}\tN\t<DEL>\t.\t.\t.\n' for i in range(records)))
+    write(path + '.csi', 'index')
 
 
 def write_counts(directory, assembly, category, vcfs):
@@ -88,6 +98,11 @@ def run_dir(tmp_path):
     write(os.path.join(run, 'validation', STUDY, 'validation_output', 'report.txt'), 'all valid\n')
     write(os.path.join(run, 'validation', STUDY, 'validation_output', 'report.html'), '<html/>\n')
 
+    for assembly, files in vcfs.items():
+        write_merged(run, f'{STUDY}_{assembly}.regions.vcf.gz', files[f'{STUDY}_{assembly}.regions.vcf'])
+        write_merged(run, f'{STUDY}_{assembly}.calls.merged.vcf.gz', files[f'{STUDY}_{assembly}_D1.S1.calls.vcf'])
+    write_merged(run, f'{STUDY}_GCA_000001405.14.remapped.regions.vcf.gz', 2)
+
     write_tsv(os.path.join(run, 'plan', 'plan', 'submitted.tsv'), ['study', 'assembly'],
               [{'study': STUDY, 'assembly': GCA}, {'study': STUDY, 'assembly': GCF}])
     steps = [{'study': STUDY, 'assembly': assembly, 'step': 'extract', 'state': 'ok', 'cause': '', 'detail': ''}
@@ -124,6 +139,16 @@ def test_a_package_holds_the_study_archive_files_and_its_records(run_dir):
         f'eva_sub_cli/{STUDY}_{GCA}.reference.fna.fai': 'eva_sub_cli_reference',
         f'eva_sub_cli/{GCA}_assembly_report.txt': 'eva_sub_cli_assembly_report',
         'eva_sub_cli/vcf_mapping_file.csv': 'eva_sub_cli_vcf_mapping',
+        f'merged/{STUDY}_{GCA}.regions.vcf.gz': 'merged_vcf',
+        f'merged/{STUDY}_{GCA}.regions.vcf.gz.csi': 'merged_vcf_index',
+        f'merged/{STUDY}_{GCA}.calls.merged.vcf.gz': 'merged_vcf',
+        f'merged/{STUDY}_{GCA}.calls.merged.vcf.gz.csi': 'merged_vcf_index',
+        f'merged/{STUDY}_{GCF}.regions.vcf.gz': 'merged_vcf',
+        f'merged/{STUDY}_{GCF}.regions.vcf.gz.csi': 'merged_vcf_index',
+        f'merged/{STUDY}_{GCF}.calls.merged.vcf.gz': 'merged_vcf',
+        f'merged/{STUDY}_{GCF}.calls.merged.vcf.gz.csi': 'merged_vcf_index',
+        f'merged/{STUDY}_GCA_000001405.14.remapped.regions.vcf.gz': 'merged_vcf',
+        f'merged/{STUDY}_GCA_000001405.14.remapped.regions.vcf.gz.csi': 'merged_vcf_index',
         'validation/report.txt': 'validation_report',
         'validation/report.html': 'validation_report',
         f'records/{STUDY}.samples.tsv': 'record',
@@ -210,6 +235,14 @@ def test_a_not_submittable_study_has_no_eva_sub_cli_part(run_dir):
      f'eva_sub_cli/{STUDY}_{GCA}.reference.fna of vcf_mapping_file.csv is not in the package'),
     (lambda run: write(os.path.join(run, 'submission', STUDY, 'vcf_mapping_file.csv')),
      'metadata.json, but no vcf_mapping_file.csv or an empty one'),
+    (lambda run: os.remove(os.path.join(run, 'merged', STUDY, f'{STUDY}_{GCF}.calls.merged.vcf.gz')),
+     f'no merged {STUDY}_{GCF}.calls.merged.vcf.gz'),
+    (lambda run: write_merged(run, f'{STUDY}_{GCA}.regions.vcf.gz', 1),
+     f'{STUDY}_{GCA}.regions.vcf.gz: 1 records, 2 in its VCFs'),
+    (lambda run: os.remove(os.path.join(run, 'merged', STUDY, f'{STUDY}_{GCA}.regions.vcf.gz.csi')),
+     f'{STUDY}_{GCA}.regions.vcf.gz has no index'),
+    (lambda run: write_merged(run, f'{STUDY}_GCA_000001405.99.calls.merged.vcf.gz', 1),
+     f'{STUDY}_GCA_000001405.99.calls.merged.vcf.gz holds no counted VCF'),
     (lambda run: os.remove(os.path.join(run, 'validation', STUDY, 'validation_output', 'report.txt')) or
      os.remove(os.path.join(run, 'validation', STUDY, 'validation_output', 'report.html')),
      'validated, but no validation report'),

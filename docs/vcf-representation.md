@@ -243,7 +243,9 @@ Only the key's presence is checked (`file_utils.py:91-105`). Its own detection, 
 `AF=.` on every line as `allele_frequency`, and files with `GT=.` or `GT=1/.` as `genotype`. vcf-validator 0.10.2
 accepts all three.
 
-Per study and submitted assembly. The calls are further split by discovery description (point 5 of the decisions:
+Per study and submitted assembly. A merged VCF per study-assembly, with every sample and description, is written
+beside these files for users and the archive (`docs/pipeline.md`, "Merged VCFs"); it is never submitted. The calls
+are further split by discovery description (point 5 of the decisions:
 one calls analysis per merged experiment description, 2026-11-20); the files below are per calls analysis, with the
 description ID in their name (for example `<study>_<assembly>_<description>.calls.vcf`) when the study has several. Each
 call carries its description ID, and each calls VCF describes it ("Experiment descriptions in the calls VCF").
