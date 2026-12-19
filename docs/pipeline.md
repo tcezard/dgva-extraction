@@ -56,6 +56,8 @@ pipeline:
     vcf_validator: /path/to/vcf_validator
     vcf_assembly_checker: /path/to/vcf_assembly_checker
     biovalidator: /path/to/biovalidator
+    bcftools: /path/to/bcftools                # the merged VCFs
+    bgzip: /path/to/bgzip
   nextflow_config: /path/to/site.config        # optional: the site's Nextflow configuration (below)
   work_dir: /path/to/scratch/work              # optional, default: <output-dir>/work
   database_forks: 2                            # optional: at most this many steps read the database at once
@@ -77,8 +79,9 @@ gets `ext.base_memory` and `ext.base_time` times the attempt number. The pipelin
 | LIST_STUDIES | `default_time`, `default_mem` |
 | DOWNLOAD_GENOME | `default_time`, `default_mem`, `datamover` |
 | EXTRACT | `default_time`, `med_mem` |
-| EXTRACT_LARGE (over 1 M submitted placements) | `med_time`, `big_mem` |
-| REMAPPINGS, DGVA_JSON, VALIDATE | `default_time`, `med_mem` |
+| EXTRACT_LARGE, MERGE_LARGE (over 1 M submitted placements) | `med_time`, `big_mem` |
+| REMAPPINGS, DGVA_JSON, VALIDATE, MERGE | `default_time`, `med_mem` |
+| MERGE_REMAPPED | `med_time`, `med_mem` |
 | RENAME_CONTIGS, METADATA, PACKAGE | `default_time`, `default_mem` |
 
 Every process also has the pipeline's `dgva` label. That label's error strategy replaces the site's generic one
@@ -97,7 +100,7 @@ Software, on every node that runs a step:
 | dgva-extraction | the installation that runs `run` (the `dgva-extraction` beside its Python) | all the steps but RENAME_CONTIGS and VALIDATE |
 | `eva_submission_venv` | eva-submission's virtual environment: `bin/python -m eva_submission.steps.rename_contigs_from_insdc_in_assembly` and `bin/genome_downloader.py` (installed from `bin/` by its `setup.py`) | DOWNLOAD_GENOME, RENAME_CONTIGS |
 | `eva_sub_cli_venv` | eva-sub-cli's virtual environment: `bin/python` runs `dgva_extraction/nextflow/bin/dgva_validate_submission.py`, and `bin/` is put on the `PATH` for eva-sub-cli's own scripts (`format_metadata.py`...) | VALIDATE |
-| `executables` | `nextflow`, `vcf_validator`, `vcf_assembly_checker`, `biovalidator`, as eva-sub-cli names them. VALIDATE links them under those names into a folder first on its `PATH`, where eva-sub-cli looks for them | VALIDATE; `vcf_validator` also REMAPPINGS |
+| `executables` | `nextflow`, `vcf_validator`, `vcf_assembly_checker`, `biovalidator`, as eva-sub-cli names them. VALIDATE links them under those names into a folder first on its `PATH`, where eva-sub-cli looks for them. `bcftools` and `bgzip`, for the merged VCFs | VALIDATE; `vcf_validator` also REMAPPINGS; `bcftools` and `bgzip` MERGE |
 | `timeout` | GNU coreutils (on macOS, `brew install coreutils`) | `run_step.sh` |
 
 Services the steps reach:
@@ -124,8 +127,9 @@ LIST_STUDIES ─► PLAN_RUN ─► genomes.tsv ─► DOWNLOAD_GENOME (per asse
                    ├─► submitted.tsv ─► EXTRACT (per study-assembly) ─► RENAME_CONTIGS (per study-assembly)
                    │                         │                                  │
                    │                         ├─► DGVA_JSON (per study)          │
+                   │                         ├─► MERGE (per study-assembly)     │
                    │                         └──────────────► METADATA (per study) ─► VALIDATE (per study)
-                   ├─► remapped.tsv ─► REMAPPINGS (per study)
+                   ├─► remapped.tsv ─► REMAPPINGS (per study) ─► MERGE_REMAPPED (per study)
                    └─► status.tsv ──────────────────────────────────────► STATUS_RECORD
                                                                                       │
                                     PACKAGE (per extracted study) ◄───────────────────┘
@@ -159,10 +163,13 @@ LIST_STUDIES ─► PLAN_RUN ─► genomes.tsv ─► DOWNLOAD_GENOME (per asse
    BioSamples cache is a single file.
 9. **VALIDATE**: eva-sub-cli, natively, with call-home off (`dgva_extraction/nextflow/bin/dgva_validate_submission.py`). Passes when
    eva-sub-cli records the submission as ready for EVA; otherwise the failed checks are the status detail.
-10. **STATUS_RECORD**: `dgva-extraction status-record` (`dgva_extraction/pipeline_status.py`).
-11. **PACKAGE**: `dgva-extraction package --study S --status-output`, per study whose study-assemblies are all
+10. **MERGE** (MERGE_LARGE for the large study-assemblies) and **MERGE_REMAPPED**: `dgva-extraction merge-vcfs`,
+    per extracted study-assembly and per study's remappings (below, "Merged VCFs").
+11. **STATUS_RECORD**: `dgva-extraction status-record` (`dgva_extraction/pipeline_status.py`), once every step
+    above has finished.
+12. **PACKAGE**: `dgva-extraction package --study S --status-output`, per study whose study-assemblies are all
     extracted, once the status record gives its state (below, "Packages").
-12. **PACKAGE_RECORD**: the status record again, with the package step.
+13. **PACKAGE_RECORD**: the status record again, with the package step.
 
 Once Nextflow has exited, `dgva-extraction run` writes the status record again (with the complete trace) and
 combines the variant counts of the published `extraction/` and `remappings/` directories (`variant-counts`, below).
@@ -176,7 +183,7 @@ wait for all of them.
 |---|---|---|---|
 | database | LIST_STUDIES, EXTRACT, REMAPPINGS, DGVA_JSON | `database_forks` (2) | SELECT-only shared database; the large studies run off-hours |
 | network | DOWNLOAD_GENOME | 2 | NCBI FTP and eutils |
-| others | RENAME_CONTIGS, VALIDATE, PACKAGE | the executor's limit | no database |
+| others | RENAME_CONTIGS, VALIDATE, MERGE, PACKAGE | the executor's limit | no database |
 | one | METADATA | 1 | the shared BioSamples cache |
 
 Each study moves on as soon as its own study-assemblies are done. Large study-assemblies are listed first and run
@@ -231,6 +238,7 @@ charged to every study of its assembly; a study the run never reached is **not_s
 <output_dir>/dgva_json/            <study>.dgva.json and section counts
 <output_dir>/submission/<study>/   eva-sub-cli submission directory (metadata.json, VCFs, cut-down FASTA, report)
 <output_dir>/validation/<study>/   eva-sub-cli's validation_output
+<output_dir>/merged/<study>/       merged calls VCFs and compressed regions VCFs, bgzipped and indexed (below)
 <output_dir>/status/               the status record
 <output_dir>/variant_counts.tsv    the run's records and variants (below)
 <output_dir>/packages/<study>/     everything EVA stores for the study (below)
@@ -256,6 +264,40 @@ over its types. The study and run levels add up the study-assemblies: a variant 
 the remapped counts are placements per assembly. Don't point it at the whole run directory: Nextflow's work directory
 holds copies of the files, and a study-assembly counted twice stops the command.
 
+## Merged VCFs
+
+The submitted VCFs are split per experiment description and per sample (`docs/vcf-representation.md`, "File
+layout"). `dgva-extraction merge-vcfs` (`dgva_extraction/merged_vcf.py`) puts a study-assembly back together, for
+users and the archive; the merged files are never submitted. Per study-assembly, in `<output_dir>/merged/<study>/`:
+
+| File | Content |
+|---|---|
+| `<study>_<assembly>.calls.merged.vcf.gz` | every calls VCF: one record per call, a column per sample |
+| `<study>_<assembly>.regions.vcf.gz` | the regions VCF, compressed (no sample column, so not merged with the calls) |
+| `<study>_<assembly>.remapped.calls.merged.vcf.gz`, `.remapped.regions.vcf.gz` | the same for the remapped placements, apart (decision D3) |
+
+Each has a CSI index (`.csi`).
+
+1. Each calls VCF is compressed (`bgzip`) and indexed (`bcftools index`, which refuses an unsorted file).
+2. A sample's files, one per experiment description, are joined: `bcftools concat --allow-overlaps`.
+3. The samples are merged: `bcftools merge --merge id`. A call is in one sample's file, so it stays one record, with
+   its own sample's values and every other sample empty (`./.:.`). `--merge id` merges only records with the same
+   ID: two calls at the same position and alleles stay two records, each with its own INFO (the default merge joins
+   them into one, keeping the first one's INFO). More samples than open files allowed are merged in groups.
+   A study without samples has its description files joined (step 2 only).
+4. `--no-version` keeps bcftools' command lines, with their work paths, out of the header. The `##SAMPLE`,
+   `##DGVa_experiment_description`, `##contig`, `##INFO` lines are kept by ID; the plain lines are the same in every
+   VCF of a study-assembly and category.
+5. Checks: as many records as the inputs, every input ID once, every input sample a column. A failed merge leaves no
+   file, and its `merge` (or `merge_remapped`) step is `failed` in the status record (`other_failures`).
+
+bcftools writes the `Number=A` keys (`SVLEN`, `SVCLAIM`) last in INFO; keys and values are unchanged. vcf_validator
+finds the merged files valid, with warnings for the different calls at one position and allele.
+
+Every study-assembly is merged, whatever its size. On the sample studies: `nstd37` on NCBI36 (1,744 VCFs, 1,718
+samples) gives 3.4 MB in about 2 minutes; `nstd80` on NCBI36 (2,430 samples) needs about 1.1 GB of memory. Most of
+the time goes into compressing and indexing the inputs, one by one.
+
 ## Packages
 
 The pipeline's PACKAGE step writes one package per study (`dgva_extraction/study_package.py`), and
@@ -269,6 +311,7 @@ step's rows of its status record. The package is what EVA stores for the study:
   <study>.dgva.json
   eva_sub_cli/    metadata.json, cut-down FASTAs, assembly reports, vcf_mapping_file.csv (submittable studies)
   validation/     eva-sub-cli's report.txt and report.html (validated studies)
+  merged/         the merged calls VCFs and compressed regions VCFs, with their indexes (below)
   records/        samples, experiment descriptions, side lists, statistics, variant counts, metadata losses,
                   DGVa JSON section counts, the remapped VCFs' validation
   manifest.tsv    path, role, size and md5 of every file
@@ -287,7 +330,8 @@ step's rows of its status record. The package is what EVA stores for the study:
 - **Checks**: a variant counts file for every submitted assembly, and every VCF counted in the package with as many
   records (and none uncounted); the DGVa JSON; every remapped VCF of `remappings.tsv`; every VCF of `metadata.json`
   identical to the one in the submission directory; the mapping file, and every file it names; a validation report
-  for a validated study. A failed check is listed in the README, and the study's `package` step is `failed` with cause
+  for a validated study; a merged file, with its index, for every assembly's calls and regions, with as many records
+  as their VCFs. A failed check is listed in the README, and the study's `package` step is `failed` with cause
   `incomplete package` in the status record (`other_failures`: it isn't on the submission path).
 
 ## Tested so far

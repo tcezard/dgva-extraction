@@ -13,10 +13,17 @@ include { DOWNLOAD_GENOME; RENAME_CONTIGS } from './modules/genomes.nf'
 include { EXTRACT; EXTRACT_LARGE; REMAPPINGS; DGVA_JSON } from './modules/extraction.nf'
 include { METADATA; VALIDATE } from './modules/submission.nf'
 include { STATUS_RECORD } from './modules/status.nf'
+include { MERGE; MERGE_LARGE; MERGE_REMAPPED } from './modules/merge.nf'
 include { PACKAGE; PACKAGE_RECORD } from './modules/package.nf'
 
 def tsvRows(channel) {
     channel.flatMap { file -> file.splitCsv(sep: '\t', header: true) }
+}
+
+// The study-assemblies an extraction step wrote, with their output directory.
+def extractedDirectories(extraction) {
+    extraction.filter { _study, _assembly, _directory, state -> state == 'ok' }
+        .map { study, assembly, directory, _state -> tuple(study, assembly, directory) }
 }
 
 workflow {
@@ -104,15 +111,21 @@ workflow {
         validation_status = channel.empty()
     }
 
-    // 7. The status record.
+    // 7. Merged VCFs: per study-assembly, every sample and experiment description in one file; submitted and
+    // remapped placements apart. Never submitted.
+    MERGE(extractedDirectories(EXTRACT.out.extraction))
+    MERGE_LARGE(extractedDirectories(EXTRACT_LARGE.out.extraction))
+    MERGE_REMAPPED(REMAPPINGS.out.remappings.map { directory -> tuple(directory.name, directory) })
+
+    // 8. The status record.
     statuses = DOWNLOAD_GENOME.out.status
         .mix(EXTRACT.out.status, EXTRACT_LARGE.out.status, REMAPPINGS.out.status, RENAME_CONTIGS.out.status, DGVA_JSON.out.status,
-             METADATA.out.status, validation_status)
+             METADATA.out.status, validation_status, MERGE.out.status, MERGE_LARGE.out.status, MERGE_REMAPPED.out.status)
         .collect()
         .ifEmpty([])
     STATUS_RECORD(PLAN_RUN.out.plan_dir, statuses, params.trace_file ?: '')
 
-    // 8. One package per study whose study-assemblies are all extracted, once the record gives each study's state;
+    // 9. One package per study whose study-assemblies are all extracted, once the record gives each study's state;
     // then the record again, with the package step.
     PACKAGE(extracted_per_study.map { study, _directories -> study }.combine(STATUS_RECORD.out))
     PACKAGE_RECORD(PLAN_RUN.out.plan_dir, STATUS_RECORD.out, PACKAGE.out.status.collect().ifEmpty([]),

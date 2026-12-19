@@ -9,6 +9,8 @@ study's package gathers its files from there into <run>/packages/<study>/:
     eva_sub_cli/    metadata.json, the cut-down FASTAs and assembly reports, and vcf_mapping_file.csv with paths
                     relative to eva_sub_cli/ (submittable studies only)
     validation/     eva-sub-cli's report.txt and report.html (validated studies only)
+    merged/         per study-assembly, the merged calls VCF and the compressed regions VCF, submitted and remapped
+                    apart, with their CSI indexes (merged_vcf)
     records/        the run's records of the study: samples, experiment descriptions, side lists, statistics,
                     variant counts, metadata losses, DGVa JSON section counts
     manifest.tsv    one row per file: path, role, size, md5
@@ -33,7 +35,7 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Dict, Iterable, List, Optional
 
-from dgva_extraction import variant_counts
+from dgva_extraction import merged_vcf, variant_counts
 from dgva_extraction.pipeline_plan import STATUS_COLUMNS
 
 EXTRACTION_DIR = 'extraction'
@@ -45,6 +47,7 @@ STATUS_DIR = 'status'
 # PLAN_RUN publishes its 'plan' directory into <run>/plan/.
 PLAN_DIR = os.path.join('plan', 'plan')
 PACKAGES_DIR = 'packages'
+MERGED_DIR = 'merged'
 PACKAGE_STEP = 'package'
 MANIFEST_FILE = 'manifest.tsv'
 MD5_FILE = 'md5sum.txt'
@@ -67,6 +70,8 @@ DIRECTORY_DESCRIPTIONS = (
     ('<study>.dgva.json', 'every DGVa metadata value of the study (docs/dgva-json.md)'),
     ('eva_sub_cli/', 'the eva-sub-cli metadata JSON, cut-down FASTAs, assembly reports and VCF mapping file'),
     ('validation/', 'the eva-sub-cli validation report'),
+    ('merged/', 'per assembly, every sample and experiment description\'s calls in one VCF (bgzipped, indexed), and '
+                'the regions VCF compressed; submitted and remapped placements apart; never submitted'),
     ('records/', 'the run\'s records: samples, experiment descriptions, side lists, statistics, variant counts, '
                  'metadata losses'),
 )
@@ -144,6 +149,11 @@ def package_files(run_dir, study) -> List[PackageFile]:
                   for path in _files(submission, '*.fna', '*.fna.fai', '*.fa', '*.fa.fai', study=study)]
         files += [PackageFile(path, f'eva_sub_cli/{os.path.basename(path)}', 'eva_sub_cli_assembly_report')
                   for path in _files(submission, '*_assembly_report.txt', study=study)]
+    merged = os.path.join(run_dir, MERGED_DIR, study)
+    files += [PackageFile(path, f'merged/{os.path.basename(path)}', 'merged_vcf')
+              for path in _files(merged, '{study}_*.vcf.gz', study=study)]
+    files += [PackageFile(path, f'merged/{os.path.basename(path)}', 'merged_vcf_index')
+              for path in _files(merged, '{study}_*.vcf.gz' + merged_vcf.INDEX_SUFFIX, study=study)]
     files += [PackageFile(path, f'validation/{os.path.basename(path)}', 'validation_report')
               for path in _files(report_dir, 'report.txt', 'report.html', study=study)]
     for directory_name, patterns in RECORD_PATTERNS.items():
@@ -184,6 +194,39 @@ def data_lines(path):
         return sum(1 for line in handle if not line.startswith(b'#'))
 
 
+def merged_name(vcf_name):
+    """The merged file (merged_vcf) holding a VCF's records."""
+    match = merged_vcf.CALLS_VCF.match(vcf_name) or merged_vcf.REGIONS_VCF.match(vcf_name)
+    if not match:
+        return None
+    vcfs = merged_vcf.StudyAssemblyVcfs(match['study'], match['assembly'], bool(match['remapped']))
+    return vcfs.merged_calls_name if vcf_name.endswith('.calls.vcf') else vcfs.regions_name
+
+
+def check_merged_files(counted: Dict[str, int], roles: Dict[str, List[PackageFile]], package_dir) -> List[str]:
+    """Every counted VCF's records are in its merged file, which has as many records as its VCFs, and an index."""
+    expected: Dict[str, int] = {}
+    for name, records in counted.items():
+        target = merged_name(name)
+        if target:
+            expected[target] = expected.get(target, 0) + records
+    present = {os.path.basename(item.path): item for item in roles.get('merged_vcf', [])}
+    indexes = {os.path.basename(item.path) for item in roles.get('merged_vcf_index', [])}
+    problems = []
+    for name, records in sorted(expected.items()):
+        if name not in present:
+            problems.append(f'no merged {name}')
+            continue
+        lines = len(merged_vcf.data_records(os.path.join(package_dir, present[name].path)))
+        if lines != records:
+            problems.append(f'{name}: {lines} records, {records} in its VCFs')
+        if name + merged_vcf.INDEX_SUFFIX not in indexes:
+            problems.append(f'{name} has no index')
+    for name in sorted(set(present) - set(expected)):
+        problems.append(f'{name} holds no counted VCF')
+    return problems
+
+
 def check_package(run_dir, study_run: StudyRun, files: List[PackageFile], package_dir) -> List[str]:
     """What is missing or wrong in a written package; empty when it is complete."""
     study = study_run.study
@@ -212,6 +255,7 @@ def check_package(run_dir, study_run: StudyRun, files: List[PackageFile], packag
                 problems.append(f'{name}: {records} records counted, {lines} in the file')
     for name in sorted(set(vcf_names) - set(counted)):
         problems.append(f'{name} is in no variant counts file')
+    problems += check_merged_files(counted, roles, package_dir)
     if 'dgva_json' not in roles:
         problems.append(f'no {study}.dgva.json')
     # The remappings summary lists the VCFs written per assembly.

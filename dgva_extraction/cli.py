@@ -4,9 +4,9 @@ Every command that reads the database runs only with the SELECT-only account: th
 session holds any write privilege (see dgva_extraction.database_connection).
 
 Production: `run` (docs/pipeline.md) runs the Nextflow pipeline with the configuration's pipeline section. Its steps
-call list-studies, plan-run, download-accession, extract, remappings, dgva-json, metadata, step-status and
-status-record and package; `run` then combines the variant counts (variant-counts). Exploration of DGVa's content (not part of a conversion):
-  checks, check-types, duplicate-placements, side-list.
+call list-studies, plan-run, download-accession, extract, remappings, dgva-json, metadata, merge-vcfs, step-status,
+status-record and package; `run` then combines the variant counts (variant-counts). Exploration of DGVa's content
+(not part of a conversion): checks, check-types, duplicate-placements, side-list.
 """
 import argparse
 import csv
@@ -20,7 +20,7 @@ import time
 from ebi_eva_common_pyutils.logger import logging_config as log_cfg
 
 from dgva_extraction import __version__, check_queries, dgva_json, genome_download, pipeline_plan, \
-    pipeline_run, pipeline_status, study_package, variant_counts
+    merged_vcf, pipeline_run, pipeline_status, study_package, variant_counts
 from dgva_extraction.config import ConfigurationError, database_config, load_config, pipeline_config
 from dgva_extraction.database_connection import DgvaDatabase
 from dgva_extraction.vcf_definitions import SymbolicAlleles
@@ -344,6 +344,23 @@ def package(args):
     return 0 if all(row['state'] == 'ok' for row in rows) else 1
 
 
+def merge_vcfs(args):
+    """The merged VCFs of a study's extract or remappings output (merged_vcf): per study-assembly, every sample and
+    experiment description in one bgzipped, indexed file."""
+    bcftools = merged_vcf.Bcftools(args.bcftools, args.bgzip)
+    rows = merged_vcf.merge_study(args.input_dir, args.study, args.output_dir, bcftools, assembly=args.assembly)
+    if args.status_output:
+        merged_vcf.write_status(args.status_output, rows)
+    if not rows:
+        logger.error('%s%s: no VCF in %s', args.study, f' {args.assembly}' if args.assembly else '', args.input_dir)
+        return 0 if args.status_output else 1
+    for row in rows:
+        print(f'{row["study"]} {row["assembly"]} {row["step"]}: {row["state"]}' +
+              (f' ({row["detail"]})' if row['detail'] else ''))
+    print(f'Merged VCFs in {args.output_dir}')
+    return 0 if args.status_output or all(row['state'] == 'ok' for row in rows) else 1
+
+
 def count_variants(args):
     """Combine the variant counts files of a run (variant_counts): per study-assembly, per study and the run."""
     paths = variant_counts.find_count_files(args.input_dir)
@@ -481,6 +498,19 @@ def build_parser():
                               'and remappings directories')
     command.add_argument('--output', required=True)
 
+    command = commands.add_parser('merge-vcfs', help='Merge a study\'s calls VCFs per study-assembly (bcftools): every '
+                                                     'sample and experiment description in one bgzipped, indexed '
+                                                     'VCF; the regions VCF compressed beside it. Never submitted')
+    command.add_argument('--study', required=True)
+    command.add_argument('--assembly', help='Only this assembly\'s VCFs. Default: every assembly in --input-dir')
+    command.add_argument('--input-dir', required=True, help='An extract or remappings output directory')
+    command.add_argument('--output-dir', required=True)
+    command.add_argument('--bcftools', default='bcftools', help='Default: bcftools on the PATH')
+    command.add_argument('--bgzip', default='bgzip', help='Default: bgzip on the PATH')
+    command.add_argument('--status-output',
+                         help='Write the status rows (steps merge, merge_remapped) to this file, and exit 0 when they '
+                              'are written, merges failed or not (the pipeline)')
+
     command = commands.add_parser('package', help='Write one package per study of a pipeline run: everything EVA '
                                                   'stores for the study, with a manifest (the pipeline\'s PACKAGE '
                                                   'step, one study at a time)')
@@ -514,7 +544,7 @@ COMMANDS = {'check-privileges': check_privileges, 'list-studies': list_studies, 
             'side-list': side_list, 'duplicate-placements': duplicate_placements, 'checks': run_checks,
             'extract': extract, 'metadata': metadata, 'dgva-json': write_dgva_json, 'remappings': remappings,
             'download-accession': download_accession, 'plan-run': plan_run, 'step-status': step_status,
-            'status-record': status_record, 'variant-counts': count_variants, 'package': package,
+            'status-record': status_record, 'variant-counts': count_variants, 'merge-vcfs': merge_vcfs, 'package': package,
             'run': run_pipeline}
 
 
