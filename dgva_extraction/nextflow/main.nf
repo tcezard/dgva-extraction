@@ -1,6 +1,7 @@
 #!/usr/bin/env nextflow
 // DGVa to EVA (ticket 23): from the study list to validated eva-sub-cli submission directories, with the remappings
-// files and the DGVa JSON of each study, and a status record of the run. Design: docs/pipeline.md.
+// files and the DGVa JSON of each study, a status record of the run, and one package per study for the archive.
+// Design: docs/pipeline.md.
 nextflow.enable.dsl = 2
 
 // Values derived from the parameters, used by the modules.
@@ -12,6 +13,7 @@ include { DOWNLOAD_GENOME; RENAME_CONTIGS } from './modules/genomes.nf'
 include { EXTRACT; EXTRACT_LARGE; REMAPPINGS; DGVA_JSON } from './modules/extraction.nf'
 include { METADATA; VALIDATE } from './modules/submission.nf'
 include { STATUS_RECORD } from './modules/status.nf'
+include { PACKAGE; PACKAGE_RECORD } from './modules/package.nf'
 
 def tsvRows(channel) {
     channel.flatMap { file -> file.splitCsv(sep: '\t', header: true) }
@@ -109,4 +111,10 @@ workflow {
         .collect()
         .ifEmpty([])
     STATUS_RECORD(PLAN_RUN.out.plan_dir, statuses, params.trace_file ?: '')
+
+    // 8. One package per study whose study-assemblies are all extracted, once the record gives each study's state;
+    // then the record again, with the package step.
+    PACKAGE(extracted_per_study.map { study, _directories -> study }.combine(STATUS_RECORD.out))
+    PACKAGE_RECORD(PLAN_RUN.out.plan_dir, STATUS_RECORD.out, PACKAGE.out.status.collect().ifEmpty([]),
+                   params.trace_file ?: '')
 }

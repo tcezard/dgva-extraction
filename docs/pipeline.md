@@ -73,13 +73,13 @@ gets `ext.base_memory` and `ext.base_time` times the attempt number. The pipelin
 
 | Process | Labels |
 |---|---|
-| PLAN_RUN, STATUS_RECORD | `short_time`, `small_mem` |
+| PLAN_RUN, STATUS_RECORD, PACKAGE_RECORD | `short_time`, `small_mem` |
 | LIST_STUDIES | `default_time`, `default_mem` |
 | DOWNLOAD_GENOME | `default_time`, `default_mem`, `datamover` |
 | EXTRACT | `default_time`, `med_mem` |
 | EXTRACT_LARGE (over 1 M submitted placements) | `med_time`, `big_mem` |
 | REMAPPINGS, DGVA_JSON, VALIDATE | `default_time`, `med_mem` |
-| RENAME_CONTIGS, METADATA | `default_time`, `default_mem` |
+| RENAME_CONTIGS, METADATA, PACKAGE | `default_time`, `default_mem` |
 
 Every process also has the pipeline's `dgva` label. That label's error strategy replaces the site's generic one
 (`withLabel` settings take precedence): a failure is retried while tries are left, then left in the status record,
@@ -127,6 +127,9 @@ LIST_STUDIES ─► PLAN_RUN ─► genomes.tsv ─► DOWNLOAD_GENOME (per asse
                    │                         └──────────────► METADATA (per study) ─► VALIDATE (per study)
                    ├─► remapped.tsv ─► REMAPPINGS (per study)
                    └─► status.tsv ──────────────────────────────────────► STATUS_RECORD
+                                                                                      │
+                                    PACKAGE (per extracted study) ◄───────────────────┘
+                                         └──────────────────────────────────────► PACKAGE_RECORD
 ```
 
 1. **LIST_STUDIES**: `dgva-extraction list-studies --study ALL`, unless `study_list` is given. A full scan: off-hours.
@@ -157,6 +160,9 @@ LIST_STUDIES ─► PLAN_RUN ─► genomes.tsv ─► DOWNLOAD_GENOME (per asse
 9. **VALIDATE**: eva-sub-cli, natively, with call-home off (`dgva_extraction/nextflow/bin/dgva_validate_submission.py`). Passes when
    eva-sub-cli records the submission as ready for EVA; otherwise the failed checks are the status detail.
 10. **STATUS_RECORD**: `dgva-extraction status-record` (`dgva_extraction/pipeline_status.py`).
+11. **PACKAGE**: `dgva-extraction package --study S --status-output`, per study whose study-assemblies are all
+    extracted, once the status record gives its state (below, "Packages").
+12. **PACKAGE_RECORD**: the status record again, with the package step.
 
 Once Nextflow has exited, `dgva-extraction run` writes the status record again (with the complete trace) and
 combines the variant counts of the published `extraction/` and `remappings/` directories (`variant-counts`, below).
@@ -170,7 +176,7 @@ wait for all of them.
 |---|---|---|---|
 | database | LIST_STUDIES, EXTRACT, REMAPPINGS, DGVA_JSON | `database_forks` (2) | SELECT-only shared database; the large studies run off-hours |
 | network | DOWNLOAD_GENOME | 2 | NCBI FTP and eutils |
-| others | RENAME_CONTIGS, VALIDATE | the executor's limit | no database |
+| others | RENAME_CONTIGS, VALIDATE, PACKAGE | the executor's limit | no database |
 | one | METADATA | 1 | the shared BioSamples cache |
 
 Each study moves on as soon as its own study-assemblies are done. Large study-assemblies are listed first and run
@@ -209,7 +215,7 @@ Other failures are recorded and the run goes on. A task that fails on its last t
 | File | One row per |
 |---|---|
 | `status_steps.tsv` | step of a study-assembly or study (study, assembly, step, state, cause, detail) |
-| `status_studies.tsv` | study: its state, the cause, its assemblies, and the failures of its remappings or DGVa JSON (`other_failures`) |
+| `status_studies.tsv` | study: its state, the cause, its assemblies, and the failures of its remappings, DGVa JSON or package (`other_failures`) |
 | `status_failures.tsv` | state, step and cause: the number of studies and examples, for triage into tickets |
 
 A study's state follows the submission path: **failed** (first failure and its step), **not_submittable**, or the
@@ -227,7 +233,10 @@ charged to every study of its assembly; a study the run never reached is **not_s
 <output_dir>/validation/<study>/   eva-sub-cli's validation_output
 <output_dir>/status/               the status record
 <output_dir>/variant_counts.tsv    the run's records and variants (below)
+<output_dir>/packages/<study>/     everything EVA stores for the study (below)
 ```
+
+The directories above hold a run's outputs by type. What EVA stores for a study is gathered in its package.
 
 ## Variant counts
 
@@ -246,6 +255,40 @@ them, and `run` writes `<output_dir>/variant_counts.tsv` the same way. Columns: 
 over its types. The study and run levels add up the study-assemblies: a variant on two assemblies counts on each, so
 the remapped counts are placements per assembly. Don't point it at the whole run directory: Nextflow's work directory
 holds copies of the files, and a study-assembly counted twice stops the command.
+
+## Packages
+
+The pipeline's PACKAGE step writes one package per study (`dgva_extraction/study_package.py`), and
+`dgva-extraction package --run-dir <output_dir> [--study S]` does the same on a finished run, replacing the package
+step's rows of its status record. The package is what EVA stores for the study:
+
+```
+<output_dir>/packages/<study>/
+  vcf/            the submitted VCFs of every assembly, RefSeq-only ones included
+  remapped/       the remappings VCFs and <study>.remappings.tsv
+  <study>.dgva.json
+  eva_sub_cli/    metadata.json, cut-down FASTAs, assembly reports, vcf_mapping_file.csv (submittable studies)
+  validation/     eva-sub-cli's report.txt and report.html (validated studies)
+  records/        samples, experiment descriptions, side lists, statistics, variant counts, metadata losses,
+                  DGVa JSON section counts, the remapped VCFs' validation
+  manifest.tsv    path, role, size and md5 of every file
+  md5sum.txt      the same checksums, for `md5sum -c`
+  README.md       the study, the software version, its state in the run, the checks
+```
+
+- Files are hard links to the published ones, so a package takes no space (a copy where the file system refuses a
+  link). PACKAGE writes the package in place, not into its work directory: published from there, it would be
+  copied wherever the work directory is on another file system. Logs and the remapped VCFs' vcf_validator outputs stay in the run directory. Packaging again replaces the
+  package.
+- `eva_sub_cli/vcf_mapping_file.csv` gives paths within the package (`../vcf/` for the VCFs): the submission's
+  mapping file names the work directory.
+- A study is packaged when every submitted assembly of its plan is extracted. A failed metadata, validation,
+  remappings or DGVa JSON step still gives a package, with the study's state in its README.
+- **Checks**: a variant counts file for every submitted assembly, and every VCF counted in the package with as many
+  records (and none uncounted); the DGVa JSON; every remapped VCF of `remappings.tsv`; every VCF of `metadata.json`
+  identical to the one in the submission directory; the mapping file, and every file it names; a validation report
+  for a validated study. A failed check is listed in the README, and the study's `package` step is `failed` with cause
+  `incomplete package` in the status record (`other_failures`: it isn't on the submission path).
 
 ## Tested so far
 

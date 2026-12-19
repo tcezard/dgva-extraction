@@ -9,7 +9,8 @@ A study's state follows the submission path (download, extract, rename_contigs, 
 - not_submittable, when nothing of it can be submitted (no submitted placements, no assembly accession, or every
   assembly RefSeq-only);
 - otherwise the last step reached: extracted, converted (metadata written), validated, submitted.
-The remappings files and the DGVa JSON are not submitted: their failures are listed apart (other_failures).
+The remappings files, the DGVa JSON and the study's package are not submitted: their failures are listed apart
+(other_failures).
 """
 import csv
 import glob
@@ -226,8 +227,14 @@ def failure_causes(rows: List[Dict[str, str]]) -> List[Dict[str, str]]:
             for (state, step, cause), studies in sorted(groups.items(), key=lambda item: (-len(item[1]), item[0]))]
 
 
-def write_status_record(status_paths: Iterable[str], output_dir, plan_dir=None, trace_path=None):
-    rows = read_status_rows(status_paths)
+def write_status_record(status_paths: Iterable[str], output_dir, plan_dir=None, trace_path=None,
+                        replacing_rows: Iterable[Dict[str, str]] = ()):
+    """replacing_rows replace the rows of the files with the same study and step (the package step, run after the
+    record was first written)."""
+    replacing_rows = list(replacing_rows)
+    replaced = {(row['study'], row['step']) for row in replacing_rows}
+    rows = [row for row in read_status_rows(status_paths) if (row['study'], row['step']) not in replaced]
+    rows += replacing_rows
     if trace_path:
         rows += killed_task_rows(trace_path, rows)
     if plan_dir:

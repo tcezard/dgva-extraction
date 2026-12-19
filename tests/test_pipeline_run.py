@@ -201,3 +201,17 @@ def test_a_run_combines_the_variant_counts_of_its_published_directories(tmp_path
     assert 'submitted calls: 2 variants in 3 records; remapped calls: 2 variants in 3 records' in capsys.readouterr().out
     rows = (output / 'variant_counts.tsv').read_text().splitlines()
     assert 'run\t\t\tsubmitted\tcall\tall\t3\t2' in rows and 'run\t\t\tremapped\tcall\tinversion\t3\t2' in rows
+
+
+def test_the_final_status_record_reads_the_published_plan(tmp_path):
+    """PLAN_RUN publishes its plan directory into <output_dir>/plan/: a study of the plan the run never reached is
+    listed as not started."""
+    for path, text in ((tmp_path / 'plan' / 'plan' / 'submitted.tsv', 'study\tassembly\nestd1\tGCA_1.1\nestd2\tGCA_1.1\n'),
+                       (tmp_path / 'status' / 'status_steps.tsv',
+                        'study\tassembly\tstep\tstate\tcause\tdetail\nestd1\tGCA_1.1\textract\tok\t\t\n')):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+
+    counts = pipeline_run.final_status_record(str(tmp_path))
+
+    assert counts == {'extracted': 1, 'not_started': 1}

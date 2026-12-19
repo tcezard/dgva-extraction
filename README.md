@@ -107,6 +107,7 @@ The steps call these commands. Run one by hand only to look into a step (its com
 | `step-status` | every step, through `run_step.sh` | the status row of a step |
 | `status-record` | STATUS_RECORD | the status record of the run |
 | `variant-counts` | `run`, once Nextflow has exited | the run's records and variants, per study-assembly, study and run, by category (submitted or remapped), kind and type |
+| `package` | PACKAGE | one package per study: everything EVA stores for it, with a manifest and checks (`docs/pipeline.md`, "Packages") |
 
 ```bash
 # For example, one study on one submitted assembly, then its DGVa JSON

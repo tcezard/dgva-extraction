@@ -21,7 +21,7 @@ process STATUS_RECORD {
     """
     trace=()
     [ -n "${trace_file}" ] && [ -s "${trace_file}" ] && trace=(--trace "${trace_file}")
-    ${params.dgva_extraction_command} status-record --plan-dir plan --output-dir status "\${trace[@]}" \
+    ${params.dgva_extraction_command} status-record --plan-dir plan --output-dir status \${trace[@]+"\${trace[@]}"} \
         plan/status.tsv \$(ls status_*/status.tsv 2>/dev/null)
     """
 }
