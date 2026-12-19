@@ -32,8 +32,10 @@ def run_extract(reference_files, tmp_path, monkeypatch):
     config = tmp_path / 'config.yaml'
     config.write_text('DGVA: {host: h, port: 1521, service_name: s, user: u, password: p}\n')
 
-    def run(rows, output_dir, study='estd1', experiments=None, call_samples=(), multi_links=(), samplesets=()):
-        options = {'call_samples': call_samples, 'multi_links': multi_links, 'samplesets': samplesets}
+    def run(rows, output_dir, study='estd1', experiments=None, call_samples=(), multi_links=(), samplesets=(),
+            multi_placements=()):
+        options = {'call_samples': call_samples, 'multi_links': multi_links, 'samplesets': samplesets,
+                   'multi_placements': multi_placements}
         if experiments is not None:
             options['experiments'] = experiments
         session = FakeSession(rows, **options)
@@ -111,7 +113,10 @@ def test_extract_fails_the_study_on_a_refused_record(run_extract, tmp_path):
     assert sorted(path.name for path in (tmp_path / 'out').iterdir()) == ['estd1.experiment_descriptions.tsv',
                                                                           'estd1.samples.tsv',
                                                                           'estd1_GCA_TEST.1.side_list.tsv',
-                                                                          'estd1_GCA_TEST.1.stats.tsv']
+                                                                          'estd1_GCA_TEST.1.stats.tsv',
+                                                                          'estd1_GCA_TEST.1.variant_counts.tsv']
+    # No VCF, so no count: the header only.
+    assert (tmp_path / 'out' / 'estd1_GCA_TEST.1.variant_counts.tsv').read_text().count('\n') == 1
     stats = (tmp_path / 'out' / 'estd1_GCA_TEST.1.stats.tsv').read_text()
     assert 'calls\trefused\tunknown_type\t1' in stats
     assert 'essv8' in stats
@@ -302,3 +307,60 @@ def test_duplicate_placements_lists_every_placement_and_how_they_differ(tmp_path
 def test_describe_duplicates(places, expected):
     rows = [placement(i, 'NotBest', chromosome, start, stop) for i, (chromosome, start, stop) in enumerate(places)]
     assert check_queries.describe_duplicates(rows) == expected
+
+
+def counts_table(path):
+    lines = path.read_text().splitlines()
+    assert lines[0].split('\t') == ['study', 'assembly', 'category', 'vcf', 'kind', 'type', 'records', 'variants']
+    return [tuple(line.split('\t')[3:]) for line in lines[1:]]
+
+
+def test_variant_counts_count_a_call_once_over_its_sample_vcfs_and_a_variant_once_over_its_records(
+        run_extract, tmp_path, capsys):
+    # essv3 is in the VCFs of NA1 and NA2; esv7 has two placements, written as two records.
+    links = {'essv2': dict(sample_links=1, sample_name='NA1', zygosity='Heterozygous', zygosity_max='Heterozygous'),
+             'essv3': dict(sample_links=2)}
+    rows = [dict(row, **links.get(row['accession'], {})) for row in sample_study_rows()]
+    rows += [placement_row(8, 'esv7', '2', 200, 250, placement_method=None, placement_rank='BestAvailable'),
+             placement_row(9, 'esv7', '2', 260, 300, placement_method=None, placement_rank='Secondary')]
+    multi_links = [{'accession': 'essv3', 'link_type': 'sample', 'link_id': 1, 'name': 'NA1'},
+                   {'accession': 'essv3', 'link_type': 'sample', 'link_id': 2, 'name': 'NA2'}]
+    call_samples = [sample_link('sample', 1, 'NA1', 2), sample_link('sample', 2, 'NA2', 1),
+                    {'link_type': 'unspecified', 'link_id': None, 'submitter_id': None,
+                     'biosample_accession': None, 'calls': 1}]
+    multi_placements = [{'accession': 'esv7', 'placement_id': placement_id, 'so_term': 'copy_number_loss',
+                         'chromosome': '2', 'start_pos': start, 'stop_pos': stop, 'placement_rank': rank,
+                         'breakpoint_order': None, 'strand': None}
+                        for placement_id, start, stop, rank in ((8, 200, 250, 'BestAvailable'),
+                                                                (9, 260, 300, 'Secondary'))]
+    status, prefix = run_extract(rows, tmp_path / 'out', call_samples=call_samples, multi_links=multi_links,
+                                 multi_placements=multi_placements)
+    assert status == 0
+    assert sorted(vcf_ids(tmp_path / 'out' / 'estd1_GCA_TEST.1.regions.vcf')) == ['esv1', 'esv6', 'esv7', 'esv7_2']
+    assert counts_table(tmp_path / 'out' / 'estd1_GCA_TEST.1.variant_counts.tsv') == [
+        ('estd1_GCA_TEST.1.NA1.calls.vcf', 'call', 'copy_number_gain', '1', '1'),
+        ('estd1_GCA_TEST.1.NA1.calls.vcf', 'call', 'copy_number_loss', '1', '1'),
+        ('estd1_GCA_TEST.1.NA2.calls.vcf', 'call', 'copy_number_gain', '1', '1'),
+        ('estd1_GCA_TEST.1.estd1_unspecified_samples.calls.vcf', 'call', 'copy_number_loss', '1', '1'),
+        ('estd1_GCA_TEST.1.regions.vcf', 'region', 'copy_number_loss', '2', '1'),
+        ('estd1_GCA_TEST.1.regions.vcf', 'region', 'copy_number_variation', '1', '1'),
+        ('estd1_GCA_TEST.1.regions.vcf', 'region', 'inversion', '1', '1'),
+        ('all', 'call', 'copy_number_gain', '1', '1'),
+        ('all', 'call', 'copy_number_loss', '2', '2'),
+        ('all', 'region', 'copy_number_loss', '2', '1'),
+        ('all', 'region', 'copy_number_variation', '1', '1'),
+        ('all', 'region', 'inversion', '1', '1'),
+    ]
+
+    assert cli.main(['variant-counts', '--input-dir', str(tmp_path / 'out'), '--output', str(tmp_path / 'run.tsv')]) \
+        == 0
+    assert 'submitted calls: 3 variants in 3 records; submitted regions: 3 variants in 4 records' in \
+        capsys.readouterr().out
+    run_rows = [line.split('\t') for line in (tmp_path / 'run.tsv').read_text().splitlines()]
+    assert run_rows[0] == ['level', 'study', 'assembly', 'category', 'kind', 'type', 'records', 'variants']
+    assert ['run', '', '', 'submitted', 'region', 'all', '4', '3'] in run_rows
+    assert ['study_assembly', 'estd1', 'GCA_TEST.1', 'submitted', 'call', 'copy_number_loss', '2', '2'] in run_rows
+
+
+def test_variant_counts_needs_a_counts_file(tmp_path):
+    assert cli.main(['variant-counts', '--input-dir', str(tmp_path), '--output', str(tmp_path / 'run.tsv')]) == 1

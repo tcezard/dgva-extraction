@@ -25,6 +25,7 @@ from typing import Dict, List, Optional, Sequence, Tuple
 
 from dgva_extraction.vcf_definitions import KeyTable, SymbolicAlleles, UnmappedValueError
 from dgva_extraction.variant_record import BreakendSide, VariantRecord
+from dgva_extraction.variant_counts import VariantCounter
 from dgva_extraction.reference_genome import Contig, Genome, ReferenceLookupError
 
 
@@ -448,6 +449,8 @@ class Statistics:
     adjusted: Counter = field(default_factory=Counter)
     refused_examples: Dict[str, List[str]] = field(default_factory=lambda: defaultdict(list))
     max_examples: int = 10
+    # Records and distinct variants by kind and type (dgva_extraction.variant_counts).
+    variants: VariantCounter = field(default_factory=VariantCounter)
 
     @property
     def written(self):
@@ -459,6 +462,7 @@ class Statistics:
         if line.adjustment:
             self.adjusted[line.adjustment] += 1
         self.written_by_kind[record.kind.value] += 1
+        self.variants.add(record)
         self.written_by_type[record.so_term] += 1
         self.written_by_chromosome[line.contig.vcf_name] += 1
 
@@ -564,6 +568,7 @@ class StudyVcfWriter:
         self._used_format = set()
         self._used_event_types = set()
         self._finished = False
+        self.written_file = False  # True once the VCF is written
 
     def write(self, record: VariantRecord):
         try:
@@ -667,6 +672,7 @@ class StudyVcfWriter:
                     with open(self._parts[name].path) as part:
                         shutil.copyfileobj(part, output)
             os.replace(temporary_output, self.output_path)
+            self.written_file = True
         finally:
             self._finished = True
             shutil.rmtree(self._directory, ignore_errors=True)

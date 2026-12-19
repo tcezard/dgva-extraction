@@ -218,6 +218,9 @@ def test_remapped_calls_are_split_per_sample_as_the_submitted_ones(run_remapping
     summary = (output / 'nstd1.remappings.tsv').read_text().splitlines()[1].split('\t')
     assert summary[-1] == f'{s1.name},{s2.name}'
     assert 'remapped_calls.S1\tkind\tcall\t1' in (output / f'nstd1_{OTHER}.remapped.stats.tsv').read_text()
+    counts = (output / f'nstd1_{OTHER}.remapped.variant_counts.tsv').read_text().splitlines()
+    assert counts[1:] == [f'nstd1\t{OTHER}\tremapped\t{vcf.name}\tcall\tcopy_number_loss\t1\t1' for vcf in (s1, s2)] + \
+        [f'nstd1\t{OTHER}\tremapped\tall\tcall\tcopy_number_loss\t2\t2']
     for vcf in (s1, s2):
         errors = vcf_validator_errors(str(vcf))
         if errors is not None:

@@ -100,12 +100,13 @@ The steps call these commands. Run one by hand only to look into a step (its com
 | `list-studies` | LIST_STUDIES | the study-assemblies, their counts per placement class and species (full scan: off-hours) |
 | `plan-run` | PLAN_RUN | what to download, extract and remap, and what cannot run |
 | `download-accession` | DOWNLOAD_GENOME | prints the accession to download: the GenBank counterpart of a GCF, else the GCF (no database) |
-| `extract` | EXTRACT | one study on one submitted assembly: a regions VCF and a calls VCF (separate EVA analyses), statistics, refused-record side list |
+| `extract` | EXTRACT | one study on one submitted assembly: a regions VCF and a calls VCF (separate EVA analyses), statistics, variant counts, refused-record side list |
 | `remappings` | REMAPPINGS | DGVa's remapped placements of a study, per target assembly (`docs/remappings.md`); never submitted |
 | `dgva-json` | DGVA_JSON | the DGVa JSON of a study (`docs/dgva-json.md`), with the variants that are in no VCF |
 | `metadata` | METADATA | the eva-sub-cli submission directory of a study: metadata JSON, VCFs, cut-down FASTA |
 | `step-status` | every step, through `run_step.sh` | the status row of a step |
 | `status-record` | STATUS_RECORD | the status record of the run |
+| `variant-counts` | `run`, once Nextflow has exited | the run's records and variants, per study-assembly, study and run, by category (submitted or remapped), kind and type |
 
 ```bash
 # For example, one study on one submitted assembly, then its DGVa JSON

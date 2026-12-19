@@ -33,6 +33,7 @@ from dgva_extraction.extraction_errors import ExtractionError
 from dgva_extraction.reference_genome import FastaReference, Genome
 from dgva_extraction.report_helpers import peak_memory_mb, write_rows
 from dgva_extraction.study_extraction import REGIONS, StudyExtraction
+from dgva_extraction.variant_counts import REMAPPED as VARIANT_COUNTS_CATEGORY
 from dgva_extraction.study_reader import REMAPPED, REMAPPED_FILE_PART, SideListEntry, StudyReader, write_side_list
 
 logger = log_cfg.get_logger(__name__)
@@ -233,6 +234,8 @@ class RemappingExtraction:
                                       f'placements read, {assembly.remapped_placements} counted')
             writers = extraction.writers if extraction else {}
             refused = extraction.finish() if extraction else 0
+            if extraction is not None:
+                extraction.write_variant_counts(VARIANT_COUNTS_CATEGORY)
             if refused:
                 logger.error('%s %s: remapped record(s) refused; no remappings VCF was written. See %s',
                              self.study, assembly.accession, prefix + '.stats.tsv')
